@@ -194,6 +194,14 @@ let snapshotBroadcastTimer: ReturnType<typeof setTimeout> | null = null;
 
 let clientAdapter: SessionSyncAdapter | null = null;
 let clientAdapterUnsubs: Array<() => void> = [];
+let clientJoinTimers: Array<ReturnType<typeof setTimeout>> = [];
+
+function clearClientJoinTimers(): void {
+  for (const timer of clientJoinTimers) {
+    clearTimeout(timer);
+  }
+  clientJoinTimers = [];
+}
 
 function cleanupHostListeners(): void {
   if (snapshotBroadcastTimer !== null) {
@@ -211,6 +219,7 @@ function cleanupHostListeners(): void {
 }
 
 function cleanupClientListeners(): void {
+  clearClientJoinTimers();
   for (const unsub of clientAdapterUnsubs) {
     unsub();
   }
@@ -868,6 +877,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => ({
         const ownClientId = get().clientId;
 
         if (envelope.type === 'JOIN_RESULT' && envelope.payload.clientId === ownClientId) {
+          clearClientJoinTimers();
           const res = envelope.payload;
           if (res.status === 'approved') {
             saveClientSessionCookie({
@@ -941,8 +951,8 @@ export const useSessionStore = create<SessionStoreState>((set, get) => ({
 
     try {
       await adapter.connect(cleanRoomId, clientId, 'client');
-      await adapter.send({
-        type: 'JOIN_REQUEST',
+      const joinRequestEnvelope = () => ({
+        type: 'JOIN_REQUEST' as const,
         payload: {
           roomId: cleanRoomId,
           clientId,
@@ -952,7 +962,34 @@ export const useSessionStore = create<SessionStoreState>((set, get) => ({
         },
         timestamp: Date.now(),
       });
+      await adapter.send(joinRequestEnvelope());
+
+      if (get().clientStatus === 'connecting') {
+        const resendIfStillConnecting = () => {
+          if (get().clientStatus === 'connecting' && clientAdapter === adapter) {
+            void adapter.send(joinRequestEnvelope()).catch(() => {});
+          }
+        };
+
+        clientJoinTimers = [
+          setTimeout(resendIfStillConnecting, 2500),
+          setTimeout(resendIfStillConnecting, 6000),
+          setTimeout(() => {
+            if (get().clientStatus === 'connecting' && clientAdapter === adapter) {
+              clearClientJoinTimers();
+              set({
+                clientStatus: 'error',
+                clientError:
+                  'Host did not respond. Make sure the Host has started the room and check the Room ID.',
+                connectionStatus: 'error',
+                connectionError: 'Join request timed out waiting for Host.',
+              });
+            }
+          }, 15000),
+        ];
+      }
     } catch (error) {
+      clearClientJoinTimers();
       const message = error instanceof Error ? error.message : 'Unable to connect to room.';
       set({
         clientStatus: 'error',

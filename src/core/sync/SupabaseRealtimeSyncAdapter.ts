@@ -2,6 +2,10 @@ import { createClient, type RealtimeChannel, type SupabaseClient } from '@supaba
 import type { SyncEnvelope } from '@/types/sync';
 import type { SessionSyncAdapter, SyncConnectionStatus } from './SessionSyncAdapter';
 
+export const REALTIME_CONNECT_TIMEOUT_MS = 20_000;
+const REALTIME_HEARTBEAT_INTERVAL_MS = 15_000;
+const MAX_SUBSCRIBE_ATTEMPTS = 2;
+
 export class SupabaseRealtimeSyncAdapter implements SessionSyncAdapter {
   readonly mode = 'online' as const;
 
@@ -53,11 +57,56 @@ export class SupabaseRealtimeSyncAdapter implements SessionSyncAdapter {
       throw new Error(msg);
     }
 
+    let lastError: Error | null = null;
+
+    for (let attempt = 0; attempt < MAX_SUBSCRIBE_ATTEMPTS; attempt += 1) {
+      try {
+        await this.connectAttempt(url, anonKey, roomId, clientId, role);
+        return;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Realtime connection failed.';
+        const isRetryableTimeout =
+          /timed[_\s]?out|closed before subscribing/i.test(message) &&
+          attempt + 1 < MAX_SUBSCRIBE_ATTEMPTS;
+
+        lastError = err instanceof Error ? err : new Error(message);
+        await this.disconnect();
+
+        if (!isRetryableTimeout) {
+          this.setStatus('error', lastError.message);
+          throw lastError;
+        }
+      }
+    }
+
+    const finalError =
+      lastError ??
+      new Error(
+        'Could not reach the cloud room server in time (Realtime channel timed_out). Check your internet connection or switch to Offline LAN Mode.',
+      );
+    this.setStatus('error', finalError.message);
+    throw finalError;
+  }
+
+  private async connectAttempt(
+    url: string,
+    anonKey: string,
+    roomId: string,
+    clientId: string,
+    role: 'host' | 'client',
+  ): Promise<void> {
     await this.disconnect();
     this.setStatus('connecting');
 
     this.client = createClient(url, anonKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
       realtime: {
+        timeout: REALTIME_CONNECT_TIMEOUT_MS,
+        heartbeatIntervalMs: REALTIME_HEARTBEAT_INTERVAL_MS,
         params: { eventsPerSecond: 20 },
       },
     });
@@ -91,17 +140,30 @@ export class SupabaseRealtimeSyncAdapter implements SessionSyncAdapter {
             settled = true;
             resolve();
           }
-        } else if (subscribeStatus === 'CHANNEL_ERROR' || subscribeStatus === 'TIMED_OUT') {
-          const message = err?.message || `Realtime channel ${subscribeStatus.toLowerCase()}.`;
-          this.setStatus('error', message);
+        } else if (subscribeStatus === 'TIMED_OUT') {
+          if (!settled) {
+            settled = true;
+            reject(
+              new Error(
+                'Could not reach the cloud room server in time (Realtime channel timed_out). Check your internet connection or switch to Offline LAN Mode.',
+              ),
+            );
+          }
+        } else if (subscribeStatus === 'CHANNEL_ERROR') {
+          const message = err?.message || 'Realtime channel channel_error.';
           if (!settled) {
             settled = true;
             reject(new Error(message));
           }
         } else if (subscribeStatus === 'CLOSED') {
-          this.setStatus('disconnected');
+          if (!settled) {
+            settled = true;
+            reject(new Error('Realtime channel closed before subscribing.'));
+          } else {
+            this.setStatus('disconnected');
+          }
         }
-      });
+      }, REALTIME_CONNECT_TIMEOUT_MS);
     });
   }
 

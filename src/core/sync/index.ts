@@ -15,3 +15,10 @@ export {
   LanWebSocketSyncAdapter,
   getDefaultLanRelayUrl,
 } from './LanWebSocketSyncAdapter';
+export {
+  decodeQrFromImageFile,
+  decodeQrFromVideo,
+  getNativeBarcodeDetector,
+  type BarcodeDetectorLike,
+  type DetectedBarcodeLike,
+} from './qrDecoder';
