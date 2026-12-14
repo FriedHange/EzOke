@@ -599,7 +599,7 @@ export function SoloSongbookDrawer({
               <div className="flex flex-col gap-3">
                 <ul
                   aria-label="Offline songbook list"
-                  className="grid grid-cols-1 2xl:grid-cols-2 gap-2.5"
+                  className="grid grid-cols-1 xl:grid-cols-2 gap-3"
                 >
                   {visibleTracks.map((track) => {
                     const youtubeUrl = getTrackYouTubeUrl(track);
@@ -610,45 +610,45 @@ export function SoloSongbookDrawer({
                       <li
                         key={track.id}
                         className={[
-                          'rounded-xl border border-seam bg-chrome/70 p-3 flex flex-col gap-2.5',
-                          isEditing ? '2xl:col-span-2' : '',
+                          'rounded-xl border border-seam bg-chrome/70 p-3.5 flex flex-col gap-2.5 min-w-0',
+                          isEditing ? 'xl:col-span-2' : '',
                         ]
                           .filter(Boolean)
                           .join(' ')}
                       >
-                        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                          <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <span className="kf-led-code px-2 py-1 text-xs shrink-0">
-                              {track.songCode}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                                <p className="text-sm font-medium text-ink truncate">
-                                  {track.title}
-                                </p>
-                                <LocalTierBadge track={track} />
-                                {track.verifiedAt !== undefined && (
-                                  <Badge
-                                    variant="emerald"
-                                    icon={<CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
-                                  >
-                                    Verified
-                                  </Badge>
-                                )}
-                                {track.syncOffsetMs !== 0 && (
-                                  <Badge variant="accent" mono>
-                                    Sync {formatOffsetMs(track.syncOffsetMs)}
-                                  </Badge>
-                                )}
-                              </div>
-                              <p className="text-xs text-muted truncate">
-                                {track.artist}
-                                {track.durationMs > 0 ? ` • ${formatTimeMs(track.durationMs)}` : ''}
-                              </p>
+                        <div className="flex items-start gap-3 min-w-0">
+                          <span className="kf-led-code px-2 py-1 text-xs shrink-0 mt-0.5">
+                            {track.songCode}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm sm:text-base font-semibold text-ink leading-snug line-clamp-2 break-words">
+                              {track.title}
+                            </p>
+                            <p className="mt-0.5 text-xs text-muted truncate">
+                              {track.artist}
+                              {track.durationMs > 0 ? ` • ${formatTimeMs(track.durationMs)}` : ''}
+                            </p>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                              <LocalTierBadge track={track} />
+                              {track.verifiedAt !== undefined && (
+                                <Badge
+                                  variant="emerald"
+                                  icon={<CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
+                                >
+                                  Verified
+                                </Badge>
+                              )}
+                              {track.syncOffsetMs !== 0 && (
+                                <Badge variant="accent" mono>
+                                  Sync {formatOffsetMs(track.syncOffsetMs)}
+                                </Badge>
+                              )}
                             </div>
                           </div>
+                        </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <div className="pt-2.5 border-t border-seam/60 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <Button
                               variant="primary"
                               size="sm"
@@ -679,6 +679,9 @@ export function SoloSongbookDrawer({
                             >
                               Reserve
                             </Button>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => void toggleFavorite(track.id)}

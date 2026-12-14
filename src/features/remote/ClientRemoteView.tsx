@@ -300,19 +300,26 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
     const isConnecting = clientStatus === 'connecting';
 
     return (
-      <div className="min-h-dvh w-full bg-canvas text-ink flex flex-col justify-between p-4 sm:p-6 kf-safe-top kf-safe-bottom overflow-x-hidden">
-        <header className="w-full max-w-md mx-auto flex items-center justify-between gap-3">
+      <div className="min-h-dvh w-full bg-canvas text-ink flex flex-col justify-between p-4 sm:p-6 lg:px-8 kf-safe-top kf-safe-bottom overflow-x-hidden">
+        <header className="w-full max-w-[min(94vw,80rem)] mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/logos/ezoke-icon.png"
               alt="EzOke"
               width={40}
               height={40}
-              className="h-10 w-10 rounded-xl shrink-0 object-contain"
+              className="sm:hidden h-10 w-10 rounded-xl shrink-0 object-contain"
+            />
+            <img
+              src="/logos/ezoke-logo-wide.png"
+              alt="EzOke"
+              width={136}
+              height={40}
+              className="hidden sm:block h-9 lg:h-10 w-auto shrink-0 object-contain"
             />
             <div className="min-w-0">
-              <p className="text-base font-semibold text-ink truncate">EzOke</p>
-              <p className="text-xs text-muted truncate">Mobile Songbook & Remote</p>
+              <p className="sm:hidden text-base font-semibold text-ink truncate">EzOke</p>
+              <p className="text-xs sm:text-sm text-muted truncate">Mobile Songbook &amp; Remote</p>
             </div>
           </div>
 
@@ -321,201 +328,240 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
             size="sm"
             onClick={() => navigateTo('/host')}
             leftIcon={<Monitor className="h-4 w-4" aria-hidden="true" />}
-            className="min-h-12 shrink-0"
+            className="min-h-12 lg:min-h-10 shrink-0"
           >
             Host TV
           </Button>
         </header>
 
-        <main className="w-full max-w-md mx-auto my-6">
-          {isPending ? (
-            <div className="rounded-2xl border border-seam bg-deck p-6 text-center flex flex-col items-center gap-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-accent/40 bg-amber-tint text-accent">
-                <Clock className="h-6 w-6" aria-hidden="true" />
+        <main className="w-full max-w-[min(94vw,76rem)] mx-auto my-auto py-5 sm:py-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 xl:gap-12 items-center">
+            <aside className="hidden lg:flex lg:col-span-5 xl:col-span-6 flex-col gap-5 pr-4">
+              <div className="inline-flex items-center gap-2 self-start rounded-full border border-accent/35 bg-amber-tint px-3 py-1 text-xs font-semibold text-accent-hover">
+                Phone Remote &amp; Songbook
               </div>
-              <div>
-                <h1 className="text-lg font-semibold text-ink">Waiting for Host approval...</h1>
-                <p className="mt-1.5 text-sm text-muted">
-                  The Host can tap Approve on the TV screen to let you into room{' '}
-                  <span className="font-mono font-semibold text-ink">
-                    {clientRoomId || roomInput}
-                  </span>
-                  .
-                </p>
-              </div>
-              <Button
-                variant="secondary"
-                size="lg"
-                fullWidth
-                onClick={() => void leaveRoom()}
-                className="min-h-12"
-              >
-                Cancel request
-              </Button>
-            </div>
-          ) : (
-            <form
-              onSubmit={handleManualJoin}
-              className="rounded-2xl border border-seam bg-deck p-5 sm:p-6 flex flex-col gap-4"
-            >
-              <div className="flex flex-col gap-3">
-                <div>
-                  <h1 className="text-xl font-semibold text-ink">Join party room</h1>
-                  <p className="mt-1 text-sm text-muted">
-                    Scan the Host TV QR code to auto-fill credentials, or enter the Room ID and PIN manually.
+              <h2 className="text-3xl xl:text-4xl 2xl:text-5xl font-extrabold tracking-tight text-ink leading-tight text-balance">
+                Browse the songbook on your phone. Let the TV run the stage.
+              </h2>
+              <p className="text-sm xl:text-base text-muted leading-relaxed max-w-[48ch]">
+                Connect once to queue tracks from the 2,200+ videoke songbook, search YouTube backing
+                tracks, and nudge lyric timing live from any seat in the room.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 max-w-xl">
+                <div className="rounded-xl border border-seam bg-chrome/70 p-4">
+                  <p className="text-sm font-semibold text-ink">Zero audio echo</p>
+                  <p className="mt-1 text-xs text-muted">
+                    Phones stay silent while backing tracks and lyrics play smoothly on the Host screen.
                   </p>
                 </div>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="lg"
-                  fullWidth
-                  onClick={() => setQrScannerOpen(true)}
-                  leftIcon={<QrCode className="h-4 w-4 text-accent" aria-hidden="true" />}
-                  className="min-h-12"
-                >
-                  Scan Room QR
-                </Button>
-              </div>
-
-              {clientError && (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-crimson/40 bg-crimson-tint/40 p-3 flex items-start gap-2.5 text-sm text-ink"
-                >
-                  <AlertCircle
-                    className="h-4 w-4 text-crimson shrink-0 mt-0.5"
-                    aria-hidden="true"
-                  />
-                  <span>{clientError}</span>
+                <div className="rounded-xl border border-seam bg-chrome/70 p-4">
+                  <p className="text-sm font-semibold text-ink">Cloud + Offline LAN</p>
+                  <p className="mt-1 text-xs text-muted">
+                    Works over internet via Supabase Realtime or offline local Wi-Fi relay.
+                  </p>
                 </div>
-              )}
-
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="kf-join-room-id" className="text-xs font-medium text-muted">
-                  Room ID (8 characters)
-                </label>
-                <input
-                  id="kf-join-room-id"
-                  type="text"
-                  value={roomInput}
-                  onChange={(event) => {
-                    const raw = event.target.value;
-                    if (raw.includes('http') || raw.includes('room=') || raw.includes('/join')) {
-                      const parsed = parseRoomJoinCredentials(raw);
-                      if (parsed) {
-                        applyScannedCredentials(parsed, false);
-                        return;
-                      }
-                    }
-                    setRoomInput(raw.toUpperCase().slice(0, 8));
-                  }}
-                  placeholder="K7M9P2X4"
-                  required
-                  className="w-full min-h-12 rounded-xl border border-seam bg-chrome px-3.5 py-2.5 text-base font-mono tracking-wider text-ink placeholder:text-muted focus:border-accent"
-                />
               </div>
+            </aside>
 
-              {!resolvedSecretFromRoute && !scannedSecret && (
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="kf-join-pin" className="text-xs font-medium text-muted">
-                    4-digit PIN
-                  </label>
-                  <input
-                    id="kf-join-pin"
-                    type="text"
-                    inputMode="numeric"
-                    value={pinInput}
-                    onChange={(event) =>
-                      setPinInput(event.target.value.replace(/\D/g, '').slice(0, 4))
-                    }
-                    placeholder="1234"
-                    maxLength={4}
-                    required
-                    className="w-full min-h-12 rounded-xl border border-seam bg-chrome px-3.5 py-2.5 text-base font-mono tracking-widest text-ink placeholder:text-muted focus:border-accent"
-                  />
-                </div>
-              )}
-
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="kf-join-nickname" className="text-xs font-medium text-muted">
-                  Your nickname
-                </label>
-                <input
-                  id="kf-join-nickname"
-                  type="text"
-                  value={nicknameInput}
-                  onChange={(event) => setNicknameInput(event.target.value)}
-                  placeholder="Guest"
-                  maxLength={24}
-                  required
-                  className="w-full min-h-12 rounded-xl border border-seam bg-chrome px-3.5 py-2.5 text-base text-ink placeholder:text-muted focus:border-accent"
-                />
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <span className="text-xs font-medium text-muted">Connection mode</span>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    aria-pressed={joinMode === 'online'}
-                    onClick={() => setJoinMode('online')}
-                    className={[
-                      'min-h-12 rounded-xl border px-3 text-sm font-medium flex items-center justify-center gap-2 kf-control kf-pressable',
-                      joinMode === 'online'
-                        ? 'bg-accent text-accent-ink border-transparent'
-                        : 'bg-chrome text-muted border-seam',
-                    ].join(' ')}
+            <div className="lg:col-span-7 xl:col-span-6 w-full max-w-md lg:max-w-lg mx-auto lg:ml-auto lg:mr-0">
+              {isPending ? (
+                <div className="rounded-2xl border border-seam bg-deck p-6 text-center flex flex-col items-center gap-4">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-accent/40 bg-amber-tint text-accent">
+                    <Clock className="h-6 w-6" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h1 className="text-lg font-semibold text-ink">Waiting for Host approval...</h1>
+                    <p className="mt-1.5 text-sm text-muted">
+                      The Host can tap Approve on the TV screen to let you into room{' '}
+                      <span className="font-mono font-semibold text-ink">
+                        {clientRoomId || roomInput}
+                      </span>
+                      .
+                    </p>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    fullWidth
+                    onClick={() => void leaveRoom()}
+                    className="min-h-12"
                   >
-                    <Wifi className="h-4 w-4" aria-hidden="true" />
-                    <span>Online Cloud</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={joinMode === 'lan'}
-                    onClick={() => setJoinMode('lan')}
-                    className={[
-                      'min-h-12 rounded-xl border px-3 text-sm font-medium flex items-center justify-center gap-2 kf-control kf-pressable',
-                      joinMode === 'lan'
-                        ? 'bg-accent text-accent-ink border-transparent'
-                        : 'bg-chrome text-muted border-seam',
-                    ].join(' ')}
+                    Cancel request
+                  </Button>
+                </div>
+              ) : (
+                <form
+                  onSubmit={handleManualJoin}
+                  className="rounded-2xl border border-seam bg-deck p-5 sm:p-6 flex flex-col gap-4 shadow-xl"
+                >
+                  <div className="flex flex-col gap-3">
+                    <div>
+                      <h1 className="text-xl sm:text-2xl font-semibold text-ink">Join party room</h1>
+                      <p className="mt-1 text-sm text-muted">
+                        Scan the Host TV QR code to auto-fill credentials, or enter the Room ID and PIN manually.
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="lg"
+                      fullWidth
+                      onClick={() => setQrScannerOpen(true)}
+                      leftIcon={<QrCode className="h-4 w-4 text-accent" aria-hidden="true" />}
+                      className="min-h-12"
+                    >
+                      Scan Room QR
+                    </Button>
+                  </div>
+
+                  {clientError && (
+                    <div
+                      role="alert"
+                      className="rounded-xl border border-crimson/40 bg-crimson-tint/40 p-3 flex items-start gap-2.5 text-sm text-ink"
+                    >
+                      <AlertCircle
+                        className="h-4 w-4 text-crimson shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <span>{clientError}</span>
+                    </div>
+                  )}
+
+                  <div
+                    className={
+                      !resolvedSecretFromRoute && !scannedSecret
+                        ? 'grid grid-cols-1 sm:grid-cols-2 gap-3'
+                        : 'flex flex-col gap-3'
+                    }
                   >
-                    <WifiOff className="h-4 w-4" aria-hidden="true" />
-                    <span>Offline LAN</span>
-                  </button>
-                </div>
-              </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="kf-join-room-id" className="text-xs font-medium text-muted">
+                        Room ID (8 characters)
+                      </label>
+                      <input
+                        id="kf-join-room-id"
+                        type="text"
+                        value={roomInput}
+                        onChange={(event) => {
+                          const raw = event.target.value;
+                          if (raw.includes('http') || raw.includes('room=') || raw.includes('/join')) {
+                            const parsed = parseRoomJoinCredentials(raw);
+                            if (parsed) {
+                              applyScannedCredentials(parsed, false);
+                              return;
+                            }
+                          }
+                          setRoomInput(raw.toUpperCase().slice(0, 8));
+                        }}
+                        placeholder="K7M9P2X4"
+                        required
+                        className="w-full min-h-12 rounded-xl border border-seam bg-chrome px-3.5 py-2.5 text-base font-mono tracking-wider text-ink placeholder:text-muted focus:border-accent"
+                      />
+                    </div>
 
-              {joinMode === 'lan' && (
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="kf-join-lan-url" className="text-xs font-medium text-muted">
-                    LAN Relay URL (optional)
-                  </label>
-                  <input
-                    id="kf-join-lan-url"
-                    type="url"
-                    value={lanUrlInput}
-                    onChange={(event) => setLanUrlInput(event.target.value)}
-                    placeholder="ws://192.168.1.50:8787"
-                    className="w-full min-h-12 rounded-xl border border-seam bg-chrome px-3.5 py-2.5 text-base text-ink placeholder:text-muted focus:border-accent"
-                  />
-                </div>
+                    {!resolvedSecretFromRoute && !scannedSecret && (
+                      <div className="flex flex-col gap-1.5">
+                        <label htmlFor="kf-join-pin" className="text-xs font-medium text-muted">
+                          4-digit PIN
+                        </label>
+                        <input
+                          id="kf-join-pin"
+                          type="text"
+                          inputMode="numeric"
+                          value={pinInput}
+                          onChange={(event) =>
+                            setPinInput(event.target.value.replace(/\D/g, '').slice(0, 4))
+                          }
+                          placeholder="1234"
+                          maxLength={4}
+                          required
+                          className="w-full min-h-12 rounded-xl border border-seam bg-chrome px-3.5 py-2.5 text-base font-mono tracking-widest text-ink placeholder:text-muted focus:border-accent"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="kf-join-nickname" className="text-xs font-medium text-muted">
+                      Your nickname
+                    </label>
+                    <input
+                      id="kf-join-nickname"
+                      type="text"
+                      value={nicknameInput}
+                      onChange={(event) => setNicknameInput(event.target.value)}
+                      placeholder="Guest"
+                      maxLength={24}
+                      required
+                      className="w-full min-h-12 rounded-xl border border-seam bg-chrome px-3.5 py-2.5 text-base text-ink placeholder:text-muted focus:border-accent"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <span className="text-xs font-medium text-muted">Connection mode</span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        aria-pressed={joinMode === 'online'}
+                        onClick={() => setJoinMode('online')}
+                        className={[
+                          'min-h-12 rounded-xl border px-3 text-sm font-medium flex items-center justify-center gap-2 kf-control kf-pressable',
+                          joinMode === 'online'
+                            ? 'bg-accent text-accent-ink border-transparent'
+                            : 'bg-chrome text-muted border-seam',
+                        ].join(' ')}
+                      >
+                        <Wifi className="h-4 w-4" aria-hidden="true" />
+                        <span>Online Cloud</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={joinMode === 'lan'}
+                        onClick={() => setJoinMode('lan')}
+                        className={[
+                          'min-h-12 rounded-xl border px-3 text-sm font-medium flex items-center justify-center gap-2 kf-control kf-pressable',
+                          joinMode === 'lan'
+                            ? 'bg-accent text-accent-ink border-transparent'
+                            : 'bg-chrome text-muted border-seam',
+                        ].join(' ')}
+                      >
+                        <WifiOff className="h-4 w-4" aria-hidden="true" />
+                        <span>Offline LAN</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {joinMode === 'lan' && (
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="kf-join-lan-url" className="text-xs font-medium text-muted">
+                        LAN Relay URL (optional)
+                      </label>
+                      <input
+                        id="kf-join-lan-url"
+                        type="url"
+                        value={lanUrlInput}
+                        onChange={(event) => setLanUrlInput(event.target.value)}
+                        placeholder="ws://192.168.1.50:8787"
+                        className="w-full min-h-12 rounded-xl border border-seam bg-chrome px-3.5 py-2.5 text-base text-ink placeholder:text-muted focus:border-accent"
+                      />
+                    </div>
+                  )}
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="lg"
+                    fullWidth
+                    loading={isConnecting}
+                    disabled={isConnecting || !roomInput.trim()}
+                    className="min-h-12 mt-1"
+                  >
+                    {isConnecting ? 'Connecting...' : 'Join party room'}
+                  </Button>
+                </form>
               )}
-
-              <Button
-                type="submit"
-                variant="primary"
-                size="lg"
-                fullWidth
-                loading={isConnecting}
-                disabled={isConnecting || !roomInput.trim()}
-                className="min-h-12 mt-1"
-              >
-                {isConnecting ? 'Connecting...' : 'Join party room'}
-              </Button>
-            </form>
-          )}
+            </div>
+          </div>
         </main>
 
         <QrScannerModal
@@ -524,7 +570,7 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
           onCredentialsDetected={(creds) => applyScannedCredentials(creds, true)}
         />
 
-        <footer className="w-full max-w-md mx-auto text-center">
+        <footer className="w-full max-w-[min(94vw,80rem)] mx-auto text-center">
           <button
             type="button"
             onClick={() => navigateTo('/host')}
@@ -547,9 +593,9 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
   return (
     <div className="h-dvh w-full overflow-hidden bg-canvas text-ink flex flex-col">
       {/* Persistent "On TV Now" Mini Header */}
-      <header className="shrink-0 bg-chrome border-b border-seam px-3.5 py-2.5 kf-safe-top">
-        <div className="max-w-[min(96vw,96rem)] mx-auto flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 min-w-0">
+      <header className="shrink-0 bg-chrome border-b border-seam px-3.5 sm:px-5 py-2.5 kf-safe-top">
+        <div className="max-w-[min(96vw,108rem)] mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 lg:gap-4">
+          <div className="flex items-center justify-between gap-2 min-w-0 lg:shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <img
                 src="/logos/ezoke-monogram.png"
@@ -569,7 +615,7 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
               </Badge>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex lg:hidden items-center gap-1.5 shrink-0">
               <Badge mono>{queueItems.length}</Badge>
               <Button
                 variant="ghost"
@@ -584,7 +630,7 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
             </div>
           </div>
 
-          <div className="rounded-lg border border-seam bg-deck px-3 py-2 flex items-center justify-between gap-2 min-w-0">
+          <div className="rounded-lg border border-seam bg-deck px-3 py-2 flex items-center justify-between gap-2 min-w-0 lg:flex-1 lg:max-w-xl">
             <div className="min-w-0">
               <p className="text-xs font-medium text-accent">On TV Now</p>
               <p className="text-sm font-semibold text-ink truncate">
@@ -597,13 +643,28 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
               </Badge>
             )}
           </div>
+
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
+            <Badge mono>Queue: {queueItems.length}</Badge>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void leaveRoom()}
+              leftIcon={<LogOut className="h-4 w-4" aria-hidden="true" />}
+              aria-label="Leave room desktop"
+              className="min-h-10 px-3 text-xs"
+            >
+              Leave
+            </Button>
+          </div>
         </div>
       </header>
 
-      {/* Main Scrollable Tab Body */}
-      <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden kf-scroll-contain p-3.5 sm:p-5">
-        {activeTab === 'songbook' && (
-          <div className="max-w-[min(96vw,84rem)] mx-auto flex flex-col gap-3.5">
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+        {/* Main Scrollable Tab Body */}
+        <main className="order-1 lg:order-2 flex-1 min-h-0 overflow-y-auto overflow-x-hidden kf-scroll-contain p-3.5 sm:p-5 lg:p-6 xl:p-8">
+          {activeTab === 'songbook' && (
+            <div className="max-w-[min(96vw,96rem)] mx-auto flex flex-col gap-3.5">
             <div className="relative">
               <Search
                 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted"
@@ -666,39 +727,42 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
                 </p>
                 <ul
                   aria-label="Host songbook"
-                  className="grid grid-cols-1 lg:grid-cols-2 min-[1920px]:grid-cols-3 gap-2.5"
+                  className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 min-[1920px]:grid-cols-4 gap-3"
                 >
                   {visibleCatalog.map((track) => (
                     <li
                       key={track.id}
-                      className="rounded-xl border border-seam bg-deck p-3.5 flex flex-col gap-2.5"
+                      className="rounded-xl border border-seam bg-deck p-3.5 flex flex-col gap-2.5 min-w-0"
                     >
-                      <div className="flex items-start justify-between gap-2 min-w-0">
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          {hasDisplayableSongCode(track.songCode) && (
-                            <span className="kf-led-code px-2 py-1 text-xs shrink-0">
-                              {track.songCode}
-                            </span>
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold text-ink truncate">{track.title}</p>
-                            <p className="text-xs text-muted truncate">{track.artist}</p>
-                          </div>
-                        </div>
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        {hasDisplayableSongCode(track.songCode) ? (
+                          <span className="kf-led-code px-2 py-1 text-xs shrink-0">
+                            {track.songCode}
+                          </span>
+                        ) : (
+                          <span />
+                        )}
                         <CatalogSourceBadge sourceType={track.sourceType} />
                       </div>
 
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm sm:text-base font-semibold text-ink leading-snug line-clamp-2 break-words">
+                          {track.title}
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted truncate">{track.artist}</p>
+                      </div>
+
+                      <div className="mt-auto pt-2 border-t border-seam/60 flex items-center justify-between gap-2">
                         <span className="kf-tabular text-xs text-muted">
                           {track.durationMs > 0 ? formatTimeMs(track.durationMs) : '--:--'}
                         </span>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 shrink-0">
                           {clientRole === 'cohost' && (
                             <Button
                               variant="secondary"
                               size="sm"
                               onClick={() => void handleReserve(track, 'first')}
-                              className="min-h-12 px-3"
+                              className="min-h-11 lg:min-h-9 px-3"
                               aria-label={`First reserve ${track.title}`}
                             >
                               1st
@@ -709,7 +773,7 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
                             size="sm"
                             onClick={() => void handleReserve(track, 'normal')}
                             leftIcon={<ListPlus className="h-4 w-4" aria-hidden="true" />}
-                            className="min-h-12 px-4"
+                            className="min-h-11 lg:min-h-9 px-4"
                             aria-label={`Reserve ${track.title}`}
                           >
                             Reserve
@@ -735,7 +799,7 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
         )}
 
         {activeTab === 'search' && (
-          <div className="max-w-[min(96vw,72rem)] mx-auto">
+          <div className="max-w-[min(96vw,90rem)] mx-auto">
             <UnifiedSearchPanel
               compact
               hideTier1
@@ -749,7 +813,7 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
         )}
 
         {activeTab === 'queue' && (
-          <div className="max-w-[min(96vw,64rem)] mx-auto h-full">
+          <div className="max-w-[min(96vw,72rem)] mx-auto h-full">
             <QueueDrawer
               itemsOverride={queueItems}
               currentQueueIdOverride={currentQueueId}
@@ -763,7 +827,7 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
         )}
 
         {activeTab === 'remote' && (
-          <div className="max-w-md mx-auto">
+          <div className="max-w-md lg:max-w-xl mx-auto">
             <VirtualRemotePad
               role={clientRole}
               allowGuestRemoteControls={remoteSnapshot?.security.allowGuestRemoteControls ?? false}
@@ -784,21 +848,23 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
         )}
       </main>
 
-      {/* 4-Tab Mobile Bottom Navigation */}
+      {/* Responsive Navigation: Bottom bar on mobile, left sidebar on lg+ */}
       <nav
         aria-label="Client songbook navigation"
-        className="shrink-0 flex bg-chrome border-t border-seam kf-safe-bottom"
+        className="order-2 lg:order-1 shrink-0 flex lg:flex-col bg-chrome border-t lg:border-t-0 lg:border-r border-seam kf-safe-bottom lg:w-60 xl:w-64 lg:p-3 lg:gap-1.5"
       >
         <button
           type="button"
           onClick={() => setActiveTab('songbook')}
           aria-current={activeTab === 'songbook' ? 'page' : undefined}
           className={[
-            'flex-1 min-h-14 flex flex-col items-center justify-center gap-1 text-xs font-medium kf-control kf-pressable',
-            activeTab === 'songbook' ? 'text-accent' : 'text-muted',
+            'flex-1 lg:flex-none min-h-14 lg:min-h-11 flex flex-col lg:flex-row items-center justify-center lg:justify-start gap-1 lg:gap-3 lg:px-3.5 lg:rounded-xl text-xs lg:text-sm font-medium kf-control kf-pressable',
+            activeTab === 'songbook'
+              ? 'text-accent lg:bg-amber-tint/50 lg:border lg:border-accent/40'
+              : 'text-muted lg:hover:bg-deck',
           ].join(' ')}
         >
-          <BookOpen className="h-5 w-5" aria-hidden="true" />
+          <BookOpen className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span>Songbook</span>
         </button>
 
@@ -807,11 +873,13 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
           onClick={() => setActiveTab('search')}
           aria-current={activeTab === 'search' ? 'page' : undefined}
           className={[
-            'flex-1 min-h-14 flex flex-col items-center justify-center gap-1 text-xs font-medium kf-control kf-pressable',
-            activeTab === 'search' ? 'text-accent' : 'text-muted',
+            'flex-1 lg:flex-none min-h-14 lg:min-h-11 flex flex-col lg:flex-row items-center justify-center lg:justify-start gap-1 lg:gap-3 lg:px-3.5 lg:rounded-xl text-xs lg:text-sm font-medium kf-control kf-pressable',
+            activeTab === 'search'
+              ? 'text-accent lg:bg-amber-tint/50 lg:border lg:border-accent/40'
+              : 'text-muted lg:hover:bg-deck',
           ].join(' ')}
         >
-          <Globe className="h-5 w-5" aria-hidden="true" />
+          <Globe className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span>Search</span>
         </button>
 
@@ -820,11 +888,13 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
           onClick={() => setActiveTab('queue')}
           aria-current={activeTab === 'queue' ? 'page' : undefined}
           className={[
-            'flex-1 min-h-14 flex flex-col items-center justify-center gap-1 text-xs font-medium kf-control kf-pressable',
-            activeTab === 'queue' ? 'text-accent' : 'text-muted',
+            'flex-1 lg:flex-none min-h-14 lg:min-h-11 flex flex-col lg:flex-row items-center justify-center lg:justify-start gap-1 lg:gap-3 lg:px-3.5 lg:rounded-xl text-xs lg:text-sm font-medium kf-control kf-pressable',
+            activeTab === 'queue'
+              ? 'text-accent lg:bg-amber-tint/50 lg:border lg:border-accent/40'
+              : 'text-muted lg:hover:bg-deck',
           ].join(' ')}
         >
-          <ListMusic className="h-5 w-5" aria-hidden="true" />
+          <ListMusic className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span>Queue ({queueItems.length})</span>
         </button>
 
@@ -833,14 +903,17 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
           onClick={() => setActiveTab('remote')}
           aria-current={activeTab === 'remote' ? 'page' : undefined}
           className={[
-            'flex-1 min-h-14 flex flex-col items-center justify-center gap-1 text-xs font-medium kf-control kf-pressable',
-            activeTab === 'remote' ? 'text-accent' : 'text-muted',
+            'flex-1 lg:flex-none min-h-14 lg:min-h-11 flex flex-col lg:flex-row items-center justify-center lg:justify-start gap-1 lg:gap-3 lg:px-3.5 lg:rounded-xl text-xs lg:text-sm font-medium kf-control kf-pressable',
+            activeTab === 'remote'
+              ? 'text-accent lg:bg-amber-tint/50 lg:border lg:border-accent/40'
+              : 'text-muted lg:hover:bg-deck',
           ].join(' ')}
         >
-          <Gamepad2 className="h-5 w-5" aria-hidden="true" />
+          <Gamepad2 className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span>Remote</span>
         </button>
       </nav>
+      </div>
     </div>
   );
 }

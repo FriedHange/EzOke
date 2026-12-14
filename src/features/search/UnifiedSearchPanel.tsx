@@ -137,7 +137,11 @@ function SearchResultCard({
 
       <div className="p-3.5 flex-1 flex flex-col gap-3 min-w-0">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+          <h3 className="text-sm sm:text-base font-semibold text-ink leading-snug line-clamp-2 break-words">
+            {track.title}
+          </h3>
+          <p className="mt-0.5 text-xs text-muted truncate">{track.artist}</p>
+          <div className="flex flex-wrap items-center gap-1.5 mt-2">
             <TierSourceBadge item={item} />
             {isYt ? (
               customThemeReady ? (
@@ -180,8 +184,6 @@ function SearchResultCard({
                 </Badge>
               ) : null)}
           </div>
-          <h3 className="text-sm font-semibold text-ink line-clamp-2">{track.title}</h3>
-          <p className="mt-0.5 text-xs text-muted truncate">{track.artist}</p>
         </div>
 
         {isClientMode ? (
@@ -477,8 +479,8 @@ export function UnifiedSearchPanel({
   };
 
   const gridClass = compact
-    ? 'grid grid-cols-1 sm:grid-cols-2 gap-3.5'
-    : 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4';
+    ? 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5'
+    : 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4';
 
   const tier1Items = hideTier1 ? [] : (response?.tier1 ?? []);
   const tier2Items = response?.tier2 ?? [];
