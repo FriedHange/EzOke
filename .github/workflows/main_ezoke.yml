@@ -13,41 +13,72 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: read #This is required for actions/checkout
+      contents: read # Required for actions/checkout
 
     steps:
       - uses: actions/checkout@v4
 
       - name: Set up Node.js version
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
           node-version: '24.x'
+          cache: 'npm'
 
-      - name: npm install, build, and test
+      - name: Install dependencies, typecheck, test, and build
+        env:
+          VITE_YOUTUBE_API_KEY: ${{ secrets.VITE_YOUTUBE_API_KEY }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_PUBLIC_APP_URL: ${{ secrets.VITE_PUBLIC_APP_URL }}
+          VITE_LRCLIB_BASE_URL: ${{ secrets.VITE_LRCLIB_BASE_URL }}
+          VITE_SELF_HOSTED_CATALOG_URL: ${{ secrets.VITE_SELF_HOSTED_CATALOG_URL }}
+          VITE_BETTER_LYRICS_API_KEY: ${{ secrets.VITE_BETTER_LYRICS_API_KEY }}
+          VITE_APK_DOWNLOAD_URL: ${{ secrets.VITE_APK_DOWNLOAD_URL }}
+          VITE_APP_NAME: ${{ secrets.VITE_APP_NAME }}
+          VITE_ENABLE_DEBUG_LOGS: ${{ secrets.VITE_ENABLE_DEBUG_LOGS }}
         run: |
-          npm install
-          npm run build --if-present
-          npm run test --if-present
+          npm ci
+          npm run typecheck
+          npm run test -- --run
+          npm run build
+
+      - name: Assemble minimal Azure deploy package
+        run: |
+          rm -rf deploy-pkg
+          mkdir -p deploy-pkg/server
+          cp -r dist deploy-pkg/dist
+          cp server/serve-dist.mjs deploy-pkg/server/serve-dist.mjs
+          node -e "
+            const fs = require('node:fs');
+            fs.writeFileSync('deploy-pkg/package.json', JSON.stringify({
+              name: 'ezoke',
+              private: true,
+              type: 'module',
+              engines: { node: '>=20' },
+              scripts: { start: 'node server/serve-dist.mjs' }
+            }, null, 2) + '\n');
+          "
 
       - name: Upload artifact for deployment job
         uses: actions/upload-artifact@v4
         with:
           name: node-app
-          path: .
+          path: deploy-pkg
 
   deploy:
     runs-on: ubuntu-latest
     needs: build
     permissions:
-      id-token: write #This is required for requesting the JWT
-      contents: read #This is required for actions/checkout
+      id-token: write # Required for requesting the Azure OIDC JWT
+      contents: read # Required for actions/checkout
 
     steps:
       - name: Download artifact from build job
         uses: actions/download-artifact@v4
         with:
           name: node-app
-      
+
       - name: Login to Azure
         uses: azure/login@v2
         with:
@@ -62,4 +93,3 @@ jobs:
           app-name: 'ezoke'
           slot-name: 'Production'
           package: .
-          
