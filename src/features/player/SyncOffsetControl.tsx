@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { BookmarkCheck, BookmarkPlus, Minus, Plus, RotateCcw } from 'lucide-react';
 import { Badge, Button, useToastStore } from '@/components';
+import { MAX_SYNC_OFFSET_MS, MIN_SYNC_OFFSET_MS } from '@/core/lyrics/syncEngine';
 import { useLibraryStore } from '@/store/libraryStore';
 import { usePlayerStore } from '@/store/playerStore';
 import { formatOffsetMs } from './timeFormat';
@@ -75,7 +76,7 @@ export function SyncOffsetControl({
       return;
     }
     if (onOffsetChange) {
-      onOffsetChange(Math.max(-10000, Math.min(10000, offsetMs + deltaMs)));
+      onOffsetChange(Math.max(MIN_SYNC_OFFSET_MS, Math.min(MAX_SYNC_OFFSET_MS, offsetMs + deltaMs)));
       return;
     }
     nudgeStoreOffset(deltaMs);
@@ -102,7 +103,17 @@ export function SyncOffsetControl({
         <Button
           variant="secondary"
           size="sm"
-          disabled={disabled || offsetMs <= -10000}
+          disabled={disabled || offsetMs <= MIN_SYNC_OFFSET_MS}
+          onClick={() => nudge(-2000)}
+          aria-label="Delay lyrics by 2 seconds"
+          className="kf-tabular"
+        >
+          -2s
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={disabled || offsetMs <= MIN_SYNC_OFFSET_MS}
           onClick={() => nudge(-500)}
           aria-label="Delay lyrics by 500ms"
           className="kf-tabular"
@@ -112,7 +123,7 @@ export function SyncOffsetControl({
         <Button
           variant="secondary"
           size="sm"
-          disabled={disabled || offsetMs <= -10000}
+          disabled={disabled || offsetMs <= MIN_SYNC_OFFSET_MS}
           onClick={() => nudge(-100)}
           aria-label="Delay lyrics by 100ms"
           leftIcon={<Minus className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -123,7 +134,7 @@ export function SyncOffsetControl({
         <Button
           variant="secondary"
           size="sm"
-          disabled={disabled || offsetMs >= 10000}
+          disabled={disabled || offsetMs >= MAX_SYNC_OFFSET_MS}
           onClick={() => nudge(100)}
           aria-label="Advance lyrics by 100ms"
           leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -134,12 +145,22 @@ export function SyncOffsetControl({
         <Button
           variant="secondary"
           size="sm"
-          disabled={disabled || offsetMs >= 10000}
+          disabled={disabled || offsetMs >= MAX_SYNC_OFFSET_MS}
           onClick={() => nudge(500)}
           aria-label="Advance lyrics by 500ms"
           className="kf-tabular"
         >
           +500
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={disabled || offsetMs >= MAX_SYNC_OFFSET_MS}
+          onClick={() => nudge(2000)}
+          aria-label="Advance lyrics by 2 seconds"
+          className="kf-tabular"
+        >
+          +2s
         </Button>
         <Button
           variant="ghost"

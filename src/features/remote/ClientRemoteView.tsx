@@ -172,7 +172,7 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
   ]);
 
   useEffect(() => {
-    if (clientStatus !== 'approved' || import.meta.env.MODE === 'test') {
+    if (clientStatus !== 'approved') {
       return;
     }
     let cancelled = false;
@@ -831,7 +831,10 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
             <VirtualRemotePad
               role={clientRole}
               allowGuestRemoteControls={remoteSnapshot?.security.allowGuestRemoteControls ?? false}
-              catalogLookup={(code) => remoteCatalog.find((item) => item.songCode === code)}
+              catalogLookup={(code) => {
+                const normalized = code.trim();
+                return mergedCatalog.find((item) => item.songCode?.trim() === normalized);
+              }}
               onReserveCode={(track, priority) => handleReserve(track, priority)}
               onCommand={(command, value) => void sendRemoteCommand(command, value)}
               statusSnapshot={

@@ -234,14 +234,21 @@ describe('SongIntroOverlay, StageBackground & ThemeCustomizerModal', () => {
       'false',
     );
 
-    usePlayerStore.setState({ status: 'playing' });
+    usePlayerStore.setState({ status: 'playing', activeTrack: SAMPLE_TRACK });
     rerender(<StageBackground />);
     const bgLayer = container.querySelector('.kf-stage-bg-layer');
-    const reactiveWrap = container.querySelector('.kf-stage-reactive-wrap');
+    const reactiveWrap = container.querySelector('.kf-stage-reactive-wrap') as HTMLElement | null;
     expect(reactiveWrap).toHaveAttribute('data-reactive-active', 'true');
     // Must stay sibling outside blurred .kf-stage-bg-layer so blur never re-rasterizes at 30/60fps
     expect(bgLayer?.contains(reactiveWrap as Node)).toBe(false);
+    expect(reactiveWrap?.style.getPropertyValue('--kf-aura-1')).toContain('hsla(');
+    expect(reactiveWrap?.style.getPropertyValue('--kf-song-tint')).toContain('hsla(');
+    expect(container.querySelector('.kf-stage-reactive-tint')).toBeInTheDocument();
     expect(container.querySelector('.kf-stage-reactive-aura')).toBeInTheDocument();
     expect(container.querySelector('.kf-stage-reactive-accent')).toBeInTheDocument();
+
+    usePlayerStore.setState({ activeTrack: null, status: 'idle' });
+    rerender(<StageBackground />);
+    expect(reactiveWrap?.style.getPropertyValue('--kf-aura-1')).toBe('');
   });
 });

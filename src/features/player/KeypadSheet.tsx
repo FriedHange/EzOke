@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BookOpen, CornerDownRight, Delete, ListPlus } from 'lucide-react';
 import { Badge, Button, MobileBottomSheet, useToastStore } from '@/components';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -32,6 +32,9 @@ function formatSourceLabel(sourceType: MediaSourceType): string {
 }
 
 export function KeypadSheet({ open, onClose, onOpenSongbook }: KeypadSheetProps) {
+  const tracks = useLibraryStore((state) => state.tracks);
+  const isHydrated = useLibraryStore((state) => state.isHydrated);
+  const hydrate = useLibraryStore((state) => state.hydrate);
   const findTrackBySongCode = useLibraryStore((state) => state.findTrackBySongCode);
   const enqueue = useQueueStore((state) => state.enqueue);
   const playNext = useQueueStore((state) => state.playNext);
@@ -39,12 +42,20 @@ export function KeypadSheet({ open, onClose, onOpenSongbook }: KeypadSheetProps)
 
   const [code, setCode] = useState('');
 
+  useEffect(() => {
+    if (open && !isHydrated) {
+      void hydrate();
+    }
+  }, [open, isHydrated, hydrate]);
+
   const matchedTrack: Track | undefined = useMemo(() => {
-    if (code.length !== MAX_CODE_LENGTH) {
+    const normalized = code.trim();
+    if (normalized.length !== MAX_CODE_LENGTH) {
       return undefined;
     }
-    return findTrackBySongCode(code);
-  }, [code, findTrackBySongCode]);
+    const direct = tracks.find((track) => track.songCode?.trim() === normalized);
+    return direct ?? findTrackBySongCode(normalized);
+  }, [code, tracks, findTrackBySongCode]);
 
   const appendDigit = (digit: string) => {
     setCode((prev) => (prev.length >= MAX_CODE_LENGTH ? prev : `${prev}${digit}`));
@@ -130,6 +141,8 @@ export function KeypadSheet({ open, onClose, onOpenSongbook }: KeypadSheetProps)
                 </div>
                 <p className="text-xs text-muted truncate">{matchedTrack.artist}</p>
               </div>
+            ) : !isHydrated && tracks.length === 0 ? (
+              <p className="text-xs text-muted">Loading songbook...</p>
             ) : (
               <div className="flex w-full items-center justify-between gap-2">
                 <p className="text-xs text-crimson">No song registered for code {code}</p>

@@ -49,6 +49,23 @@ describe('syncEngine', () => {
     const laterTime = computeEffectiveTimeMs(10200, -500);
     expect(laterTime).toBe(9700);
     expect(findActiveLineIndex(SAMPLE_LINES, laterTime)).toBe(-1);
+
+    // Large 10s+ offsets (+/-15s, +/-30s) remain linear and accurate
+    const delayed15s = computeEffectiveTimeMs(25500, -15000);
+    expect(delayed15s).toBe(10500);
+    expect(findActiveLineIndex(SAMPLE_LINES, delayed15s)).toBe(0);
+
+    const earlyNegative = computeEffectiveTimeMs(4000, -20000);
+    expect(earlyNegative).toBe(-16000);
+    expect(findActiveLineIndex(SAMPLE_LINES, earlyNegative)).toBe(-1);
+    const delayedIntro = getInstrumentalGapInfo(SAMPLE_LINES, earlyNegative);
+    expect(delayedIntro.isInstrumental).toBe(true);
+    expect(delayedIntro.remainingMs).toBe(26000);
+    expect(delayedIntro.progress).toBe(0);
+
+    const advanced20s = computeEffectiveTimeMs(13500, 20000);
+    expect(advanced20s).toBe(33500);
+    expect(findActiveLineIndex(SAMPLE_LINES, advanced20s)).toBe(3);
   });
 
   it('resolves Enhanced LRC active word index via binary search', () => {

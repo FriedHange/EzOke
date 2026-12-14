@@ -1016,7 +1016,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => ({
     if (!normalized) {
       return undefined;
     }
-    return get().tracks.find((track) => track.songCode === normalized);
+    return get().tracks.find((track) => track.songCode?.trim() === normalized);
   },
 
   getCatalogSummary: () =>

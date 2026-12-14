@@ -25,6 +25,100 @@ export interface BackgroundTransformFrame {
   secondaryAuraOpacity: number;
 }
 
+export interface SongColorInput {
+  id: string;
+  title: string;
+  artist: string;
+}
+
+export interface ReactiveColorPalette {
+  primaryAura: string;
+  secondaryAura: string;
+  ambientTint: string;
+  primaryHue: number;
+  secondaryHue: number;
+}
+
+export interface ComputeSongColorOptions {
+  isMediaBackground?: boolean;
+  reducedMotion?: boolean;
+}
+
+const SECONDARY_HUE_INTERVALS = [55, 115, 145] as const;
+
+function hashSongSeed(seed: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function wrapHue(hue: number): number {
+  const modded = Math.round(hue) % 360;
+  return modded < 0 ? modded + 360 : modded;
+}
+
+function quantize(value: number, step: number): number {
+  return Math.round(value / step) * step;
+}
+
+/**
+ * Derive a deterministic per-song palette that shifts dynamically with BPM, energy,
+ * and spectral balance. Returns null when idle so preset default colors apply.
+ */
+export function computeSongColorPalette(
+  track: SongColorInput | null,
+  metrics?: StageAudioMetrics,
+  options?: ComputeSongColorOptions,
+): ReactiveColorPalette | null {
+  if (!track) {
+    return null;
+  }
+
+  const normalizedSeed = `${track.id}|${track.title.trim().toLowerCase()}|${track.artist.trim().toLowerCase()}`;
+  const hash = hashSongSeed(normalizedSeed);
+  const basePrimaryHue = hash % 360;
+  const interval = SECONDARY_HUE_INTERVALS[(hash >>> 9) % SECONDARY_HUE_INTERVALS.length] ?? 55;
+  const isMedia = Boolean(options?.isMediaBackground);
+  const liveReactive = Boolean(metrics && metrics.source !== 'idle' && !options?.reducedMotion);
+
+  const tempoRatio = liveReactive && metrics ? clamp((metrics.bpm - 72) / 80, 0, 1) : 0.35;
+  const spectralShift =
+    liveReactive && metrics
+      ? clamp((metrics.high - metrics.bass) * 14 + (metrics.mid - 0.3) * 6, -16, 16)
+      : 0;
+  const energy = liveReactive && metrics ? clamp(metrics.energy, 0, 1) : 0;
+  const pulse = liveReactive && metrics ? clamp(metrics.beatPulse, 0, 1) : 0;
+
+  const primaryHue = wrapHue(quantize(basePrimaryHue + spectralShift, 3));
+  const secondaryHue = wrapHue(quantize(basePrimaryHue + interval - spectralShift * 0.6, 3));
+
+  const primarySat = quantize(clamp(68 + tempoRatio * 14 + energy * 14, 62, 96), 2);
+  const primaryLight = quantize(clamp(54 + tempoRatio * 6 + pulse * 6, 48, 68), 2);
+  const secondarySat = quantize(clamp(66 + tempoRatio * 16 + energy * 12, 60, 96), 2);
+  const secondaryLight = quantize(clamp(56 + energy * 8, 50, 68), 2);
+
+  const primaryAlpha = Number(
+    clamp((isMedia ? 0.26 : 0.32) + energy * 0.08 + pulse * 0.04, 0.22, 0.46).toFixed(2),
+  );
+  const secondaryAlpha = Number(
+    clamp((isMedia ? 0.2 : 0.26) + energy * 0.08 + tempoRatio * 0.04, 0.18, 0.4).toFixed(2),
+  );
+  const tintAlpha = Number(
+    clamp((isMedia ? 0.06 : 0.12) + energy * 0.07 + pulse * 0.03, 0.05, 0.22).toFixed(2),
+  );
+
+  return {
+    primaryAura: `hsla(${primaryHue}, ${primarySat}%, ${primaryLight}%, ${primaryAlpha})`,
+    secondaryAura: `hsla(${secondaryHue}, ${secondarySat}%, ${secondaryLight}%, ${secondaryAlpha})`,
+    ambientTint: `hsla(${primaryHue}, ${quantize(clamp(primarySat - 10, 50, 88), 2)}%, ${quantize(clamp(primaryLight - 14, 34, 54), 2)}%, ${tintAlpha})`,
+    primaryHue,
+    secondaryHue,
+  };
+}
+
 const DEFAULT_BPM = 96;
 const MIN_BPM = 64;
 const MAX_BPM = 168;

@@ -97,9 +97,50 @@ describe('playerStore', () => {
     expect(usePlayerStore.getState().activeTrack?.syncOffsetMs).toBe(300);
 
     usePlayerStore.getState().setSyncOffsetMs(99999);
-    expect(usePlayerStore.getState().syncOffsetMs).toBe(10000);
+    expect(usePlayerStore.getState().syncOffsetMs).toBe(60000);
     usePlayerStore.getState().setSyncOffsetMs(-99999);
-    expect(usePlayerStore.getState().syncOffsetMs).toBe(-10000);
+    expect(usePlayerStore.getState().syncOffsetMs).toBe(-60000);
+  });
+
+  it('resets syncOffsetMs cleanly when loading the next song so delays never carry over', async () => {
+    vi.spyOn(playbackController, 'load').mockResolvedValue();
+    vi.spyOn(playbackController, 'getDurationMs').mockReturnValue(200000);
+    vi.spyOn(playbackController, 'supportsAudioDsp').mockReturnValue(false);
+    vi.spyOn(lyricsService, 'resolveLyrics').mockResolvedValue({ ok: true, value: null });
+
+    const songA: Track = {
+      id: 'track-a',
+      songCode: '10011',
+      sourceType: 'youtube-pip',
+      youtubeVideoId: 'aqz-KE-bpKQ',
+      title: 'Song A',
+      artist: 'Artist A',
+      durationMs: 200000,
+      syncOffsetMs: 0,
+      isFavorite: false,
+      createdAt: Date.now(),
+    };
+    const songB: Track = {
+      id: 'track-b',
+      songCode: '10012',
+      sourceType: 'youtube-pip',
+      youtubeVideoId: 'dQw4w9WgXcQ',
+      title: 'Song B',
+      artist: 'Artist B',
+      durationMs: 210000,
+      syncOffsetMs: 0,
+      isFavorite: false,
+      createdAt: Date.now(),
+    };
+
+    await usePlayerStore.getState().loadTrack(songA);
+    usePlayerStore.getState().setSyncOffsetMs(-15000);
+    expect(usePlayerStore.getState().syncOffsetMs).toBe(-15000);
+
+    await usePlayerStore.getState().loadTrack(songB);
+    expect(usePlayerStore.getState().activeTrack?.id).toBe('track-b');
+    expect(usePlayerStore.getState().syncOffsetMs).toBe(0);
+    expect(usePlayerStore.getState().activeTrack?.syncOffsetMs).toBe(0);
   });
 
   it('loads local audio + .lrc file via loadLocalFiles', async () => {

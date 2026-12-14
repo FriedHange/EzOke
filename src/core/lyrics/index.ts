@@ -13,6 +13,8 @@ export {
   findActiveLineIndex,
   findActiveWordIndex,
   getInstrumentalGapInfo,
+  MAX_SYNC_OFFSET_MS,
+  MIN_SYNC_OFFSET_MS,
   type InstrumentalGapInfo,
 } from './syncEngine';
 export { parseYouTubeSongTitle, type ParsedSongTitle, type SongTitlePair } from './titleParser';

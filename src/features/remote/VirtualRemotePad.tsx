@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   Delete,
@@ -54,6 +54,9 @@ export function VirtualRemotePad({
   statusSnapshot,
   className = '',
 }: VirtualRemotePadProps) {
+  const tracks = useLibraryStore((state) => state.tracks);
+  const isHydrated = useLibraryStore((state) => state.isHydrated);
+  const hydrate = useLibraryStore((state) => state.hydrate);
   const findTrackBySongCode = useLibraryStore((state) => state.findTrackBySongCode);
   const enqueue = useQueueStore((state) => state.enqueue);
   const playNext = useQueueStore((state) => state.playNext);
@@ -82,12 +85,23 @@ export function VirtualRemotePad({
   const keyShift = statusSnapshot ? statusSnapshot.keyShift : playerKeyShift;
   const syncOffsetMs = statusSnapshot ? statusSnapshot.syncOffsetMs : playerSyncOffsetMs;
 
+  useEffect(() => {
+    if (!catalogLookup && !isHydrated) {
+      void hydrate();
+    }
+  }, [catalogLookup, isHydrated, hydrate]);
+
   const matchedTrack = useMemo(() => {
-    if (code.length !== MAX_CODE_LENGTH) {
+    const normalized = code.trim();
+    if (normalized.length !== MAX_CODE_LENGTH) {
       return undefined;
     }
-    return catalogLookup ? catalogLookup(code) : findTrackBySongCode(code);
-  }, [code, catalogLookup, findTrackBySongCode]);
+    if (catalogLookup) {
+      return catalogLookup(normalized);
+    }
+    const direct = tracks.find((track) => track.songCode?.trim() === normalized);
+    return direct ?? findTrackBySongCode(normalized);
+  }, [code, catalogLookup, tracks, findTrackBySongCode]);
 
   const appendDigit = (digit: string) => {
     setCode((prev) => (prev.length >= MAX_CODE_LENGTH ? prev : `${prev}${digit}`));
@@ -210,7 +224,9 @@ export function VirtualRemotePad({
             ? 'Type a 5-digit song code from the songbook'
             : matchedTrack
               ? `${matchedTrack.title} — ${matchedTrack.artist}`
-              : `No song registered for code ${code}`}
+              : !catalogLookup && !isHydrated && tracks.length === 0
+                ? 'Loading songbook...'
+                : `No song registered for code ${code}`}
         </p>
       </div>
 

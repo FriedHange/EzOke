@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useToastStore } from '@/components';
 import { ClientRemoteView } from '@/features/remote';
 import { clearClientSessionCookie, clearHostSessionCookie } from '@/core/platform/sessionCookies';
+import * as bundledCatalogModule from '@/core/storage/bundledCatalog';
 import { useSessionStore } from '@/store/sessionStore';
 import type { StateSnapshotPayload, TrackSummary } from '@/types/sync';
 
@@ -228,5 +229,62 @@ describe('ClientRemoteView', () => {
       variant: 'success',
     });
     expect(useToastStore.getState().toasts).toHaveLength(1);
+  });
+
+  it('resolves bundled songbook codes on /join Remote tab even when omitted from host delta remoteCatalog', async () => {
+    const user = userEvent.setup();
+    const reserveMock = vi.fn().mockResolvedValue(true);
+    vi.spyOn(bundledCatalogModule, 'loadBundledYouTubeCatalog').mockResolvedValue({
+      version: 'test',
+      tracks: [
+        {
+          id: 'yt:aqz-KE-bpKQ',
+          songCode: '10011',
+          sourceType: 'youtube-pip',
+          youtubeVideoId: 'aqz-KE-bpKQ',
+          title: 'Open Arms Karaoke',
+          artist: 'Journey',
+          durationMs: 195000,
+          syncOffsetMs: 0,
+          isFavorite: false,
+          catalogOrigin: 'bundled',
+          createdAt: 1000,
+        },
+      ],
+    });
+
+    useSessionStore.setState({
+      clientStatus: 'approved',
+      clientRole: 'guest',
+      clientRoomId: 'K7M9P2X4',
+      remoteCatalog: [
+        {
+          id: 'delta-only',
+          songCode: '99991',
+          title: 'Custom Host Song',
+          artist: 'Host',
+          durationMs: 180000,
+          sourceType: 'local-audio',
+        },
+      ],
+      remoteSnapshot: makeSnapshot(),
+      sendReserveSong: reserveMock,
+    });
+
+    render(<ClientRemoteView />);
+
+    await user.click(screen.getByRole('button', { name: /remote/i }));
+    // Enter bundled code 10011 which is in mergedCatalog, not in remoteCatalog
+    for (const digit of ['1', '0', '0', '1', '1']) {
+      await user.click(screen.getByRole('button', { name: new RegExp(`^${digit}$`) }));
+    }
+
+    expect(screen.queryByText(/No song registered for code 10011/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Open Arms Karaoke — Journey/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^reserve$/i }));
+    expect(reserveMock).toHaveBeenCalledWith(
+      expect.objectContaining({ songCode: '10011' }),
+      'normal',
+    );
   });
 });

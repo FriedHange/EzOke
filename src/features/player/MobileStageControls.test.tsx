@@ -150,13 +150,24 @@ describe('Mobile Videoke UI (M1–M5 + RoleChoiceModal)', () => {
     expect(updateThemeSpy).toHaveBeenCalledWith({ showScoreOverlay: false });
   });
 
-  it('looks up 5-digit song code in KeypadSheet and reserves to queue', async () => {
+  it('looks up 5-digit song code in KeypadSheet, hydrates lazily when empty, and reserves to queue', async () => {
     const user = userEvent.setup();
     const enqueueSpy = vi.fn();
     const playNextSpy = vi.fn();
+    const hydrateSpy = vi.fn(async () => {
+      useLibraryStore.setState({ tracks: [SAMPLE_TRACK], isHydrated: true });
+    });
+    useLibraryStore.setState({
+      tracks: [],
+      isHydrated: false,
+      hydrate: hydrateSpy,
+      findTrackBySongCode: (code) =>
+        useLibraryStore.getState().tracks.find((track) => track.songCode === code),
+    });
     useQueueStore.setState({ enqueue: enqueueSpy, playNext: playNextSpy });
 
     render(<KeypadSheet open onClose={vi.fn()} />);
+    expect(hydrateSpy).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole('button', { name: '1' }));
     await user.click(screen.getByRole('button', { name: '0' }));

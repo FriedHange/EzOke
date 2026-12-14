@@ -55,5 +55,15 @@ describe('SyncOffsetControl', () => {
     await user.click(screen.getByRole('button', { name: 'Reset lyric sync offset to 0ms' }));
     expect(usePlayerStore.getState().syncOffsetMs).toBe(0);
     expect(screen.getByText('0ms')).toBeInTheDocument();
+
+    // Verify large 10s+ offsets via +/-2s buttons and 60s clamp
+    for (let i = 0; i < 6; i += 1) {
+      await user.click(screen.getByRole('button', { name: 'Delay lyrics by 2 seconds' }));
+    }
+    expect(usePlayerStore.getState().syncOffsetMs).toBe(-12000);
+    expect(screen.getByText('-12000ms')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Advance lyrics by 2 seconds' }));
+    expect(usePlayerStore.getState().syncOffsetMs).toBe(-10000);
   });
 });

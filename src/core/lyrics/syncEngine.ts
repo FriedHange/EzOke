@@ -1,6 +1,8 @@
 import type { LyricLine } from '@/types/lyrics';
 
 export const DEFAULT_INSTRUMENTAL_GAP_MS = 8000;
+export const MIN_SYNC_OFFSET_MS = -60000;
+export const MAX_SYNC_OFFSET_MS = 60000;
 
 export interface InstrumentalGapInfo {
   isInstrumental: boolean;
@@ -129,12 +131,27 @@ export function getInstrumentalGapInfo(
     const gapStartMs = 0;
     const gapEndMs = lines[targetIdx].timeMs;
     const durationMs = gapEndMs - gapStartMs;
+    const remainingMs = Math.max(0, gapEndMs - effectiveTimeMs);
+
+    if (effectiveTimeMs < 0) {
+      if (remainingMs < minGapMs) {
+        return NO_INSTRUMENTAL_GAP;
+      }
+      return {
+        isInstrumental: true,
+        gapStartMs,
+        gapEndMs,
+        durationMs: Math.max(durationMs, remainingMs),
+        remainingMs,
+        progress: 0,
+        nextLineIndex: targetIdx,
+      };
+    }
 
     if (durationMs < minGapMs) {
       return NO_INSTRUMENTAL_GAP;
     }
 
-    const remainingMs = Math.max(0, gapEndMs - effectiveTimeMs);
     return {
       isInstrumental: true,
       gapStartMs,

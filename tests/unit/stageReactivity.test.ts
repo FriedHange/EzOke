@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AudioPipeline } from '@/core/audio/AudioPipeline';
 import {
   computeBackgroundTransforms,
+  computeSongColorPalette,
   estimateLyricCadenceBpm,
   StageReactivityTracker,
 } from '@/core/audio/stageReactivity';
@@ -149,5 +150,49 @@ describe('stageReactivity & AudioPipeline AnalyserNode tap', () => {
     pipeline.detach();
     expect(pipeline.getFrequencyData(buf)).toBe(false);
     pipeline.destroy();
+  });
+
+  it('derives deterministic per-song palettes and adapts colors smoothly to audio energy', () => {
+    expect(computeSongColorPalette(null)).toBeNull();
+
+    const trackA = { id: 'yt:open-arms', title: 'Open Arms', artist: 'Journey' };
+    const trackB = { id: 'yt:buwan', title: 'Buwan', artist: 'Juan Karlos' };
+
+    const baseA = computeSongColorPalette(trackA);
+    const baseARepeat = computeSongColorPalette(trackA);
+    const baseB = computeSongColorPalette(trackB);
+
+    expect(baseA).not.toBeNull();
+    expect(baseA).toEqual(baseARepeat);
+    expect(baseB).not.toBeNull();
+    expect(baseA!.primaryHue).not.toBe(baseB!.primaryHue);
+    expect(baseA!.primaryAura).toMatch(/^hsla\(/);
+
+    const energeticA = computeSongColorPalette(trackA, {
+      bass: 0.85,
+      mid: 0.72,
+      high: 0.25,
+      energy: 0.82,
+      beatPulse: 0.95,
+      bpm: 144,
+      source: 'analyser',
+    });
+    expect(energeticA).not.toBeNull();
+    expect(energeticA!.primaryAura).not.toBe(baseA!.primaryAura);
+
+    const reducedA = computeSongColorPalette(
+      trackA,
+      {
+        bass: 0.85,
+        mid: 0.72,
+        high: 0.25,
+        energy: 0.82,
+        beatPulse: 0.95,
+        bpm: 144,
+        source: 'analyser',
+      },
+      { reducedMotion: true },
+    );
+    expect(reducedA).toEqual(baseA);
   });
 });

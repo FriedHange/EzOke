@@ -475,6 +475,7 @@
   contain: strict;
   --kf-aura-1: rgba(245, 158, 11, 0.28);
   --kf-aura-2: rgba(56, 189, 248, 0.22);
+  --kf-song-tint: transparent;
 }
 
 .kf-stage-reactive-wrap[data-bg-preset='tropical-beach'] {
@@ -524,6 +525,15 @@
 .kf-stage-reactive-wrap[data-bg-preset='retro-mtv-stage'] {
   --kf-aura-1: rgba(239, 68, 68, 0.3);
   --kf-aura-2: rgba(59, 130, 246, 0.32);
+}
+
+.kf-stage-reactive-tint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 44%, var(--kf-song-tint) 0%, transparent 76%);
+  opacity: 0.85;
+  transition: background 600ms ease;
 }
 
 .kf-stage-reactive-aura,

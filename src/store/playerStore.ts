@@ -6,7 +6,11 @@ import { parseLrc, serializeLrc } from '@/core/lyrics/lrcParser';
 import { stripParentheticalsFromDocument } from '@/core/lyrics/parentheticalFilter';
 import type { LyricsCandidate } from '@/core/lyrics/LyricsProvider';
 import { lyricsService } from '@/core/lyrics/LyricsService';
-import { computeAutoDurationOffsetMs } from '@/core/lyrics/syncEngine';
+import {
+  computeAutoDurationOffsetMs,
+  MAX_SYNC_OFFSET_MS,
+  MIN_SYNC_OFFSET_MS,
+} from '@/core/lyrics/syncEngine';
 import { PlaybackCompletionTracker } from '@/core/player/completionTracker';
 import { storageRepository } from '@/core/storage/StorageRepository';
 import {
@@ -19,9 +23,6 @@ import type { PlaybackStatus } from '@/types/queue';
 import { ok, type Result } from '@/types/result';
 import { isYouTubeSource, type Track } from '@/types/track';
 
-const MIN_SYNC_OFFSET_MS = -10000;
-const MAX_SYNC_OFFSET_MS = 10000;
-const TRACK_SYNC_OFFSETS_SETTING_KEY = 'trackSyncOffsets';
 const MIN_KEY_SHIFT = -6;
 const MAX_KEY_SHIFT = 6;
 
@@ -299,7 +300,7 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
       activeTrack: track,
       status: 'loading',
       durationMs: track.durationMs,
-      syncOffsetMs: clamp(track.syncOffsetMs, MIN_SYNC_OFFSET_MS, MAX_SYNC_OFFSET_MS),
+      syncOffsetMs: 0,
       youtubeDisplayMode: defaultYouTubeDisplayMode(track),
       lyricsDoc: options?.lyrics ?? null,
       isLyricsLoading: false,
@@ -311,40 +312,36 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
     });
 
     try {
-      const [persistedTrack, persistedLyrics, savedOffsetsMap] = await Promise.all([
+      const [persistedTrack, persistedLyrics] = await Promise.all([
         storageRepository.getTrack(track.id).catch(() => undefined),
         options?.lyrics === undefined
           ? storageRepository.getLyricsByTrackId(track.id).catch(() => undefined)
           : Promise.resolve(undefined),
-        storageRepository
-          .getSetting<Record<string, number>>(TRACK_SYNC_OFFSETS_SETTING_KEY)
-          .catch(() => undefined),
       ]);
 
       if (seq !== activeLoadSequence) {
         return;
       }
 
-      const savedOffsetForTrack = savedOffsetsMap?.[track.id];
+      const savedTrackOffset =
+        persistedTrack &&
+        persistedTrack.id === track.id &&
+        Number.isFinite(persistedTrack.syncOffsetMs) &&
+        persistedTrack.syncOffsetMs !== 0
+          ? clamp(persistedTrack.syncOffsetMs, MIN_SYNC_OFFSET_MS, MAX_SYNC_OFFSET_MS)
+          : Number.isFinite(track.syncOffsetMs) && track.syncOffsetMs !== 0
+            ? clamp(track.syncOffsetMs, MIN_SYNC_OFFSET_MS, MAX_SYNC_OFFSET_MS)
+            : 0;
       const hydratedTrack: Track = persistedTrack
-        ? { ...track, ...persistedTrack }
-        : savedOffsetForTrack !== undefined
-          ? { ...track, syncOffsetMs: savedOffsetForTrack }
-          : track;
-      const hasManualOffset =
-        savedOffsetForTrack !== undefined ||
-        (persistedTrack?.syncOffsetMs ?? 0) !== 0 ||
-        track.syncOffsetMs !== 0;
+        ? { ...track, ...persistedTrack, syncOffsetMs: savedTrackOffset }
+        : { ...track, syncOffsetMs: savedTrackOffset };
+      const hasManualOffset = savedTrackOffset !== 0;
       const rawResolvedLyrics =
         options?.lyrics !== undefined ? options.lyrics : (persistedLyrics ?? null);
       const resolvedLyrics = rawResolvedLyrics
         ? stripParentheticalsFromDocument(rawResolvedLyrics)
         : null;
-      const resolvedOffset = clamp(
-        hydratedTrack.syncOffsetMs,
-        MIN_SYNC_OFFSET_MS,
-        MAX_SYNC_OFFSET_MS,
-      );
+      const resolvedOffset = savedTrackOffset;
       const isYt = isYouTubeSource(hydratedTrack.sourceType);
       const hasResolvedSyncedLyrics = Boolean(
         resolvedLyrics?.isSynced && resolvedLyrics.lines.length > 0,
@@ -901,7 +898,8 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
   },
 
   setSyncOffsetMs: (offsetMs) => {
-    const clamped = Math.round(clamp(offsetMs, MIN_SYNC_OFFSET_MS, MAX_SYNC_OFFSET_MS));
+    const safeOffset = Number.isFinite(offsetMs) ? offsetMs : 0;
+    const clamped = Math.round(clamp(safeOffset, MIN_SYNC_OFFSET_MS, MAX_SYNC_OFFSET_MS));
     const activeTrack = get().activeTrack;
 
     set((state) => ({
@@ -909,17 +907,8 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
       activeTrack: state.activeTrack ? { ...state.activeTrack, syncOffsetMs: clamped } : null,
     }));
 
-    if (activeTrack) {
+    if (activeTrack?.hasBlobInDb) {
       void storageRepository.updateTrack(activeTrack.id, { syncOffsetMs: clamped }).catch(() => {});
-      void storageRepository
-        .getSetting<Record<string, number>>(TRACK_SYNC_OFFSETS_SETTING_KEY)
-        .then((existing) =>
-          storageRepository.setSetting(TRACK_SYNC_OFFSETS_SETTING_KEY, {
-            ...(existing ?? {}),
-            [activeTrack.id]: clamped,
-          }),
-        )
-        .catch(() => {});
     }
   },
 

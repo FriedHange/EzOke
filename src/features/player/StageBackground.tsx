@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useToastStore } from '@/components';
-import { computeBackgroundTransforms, StageReactivityTracker } from '@/core/audio/stageReactivity';
+import {
+  computeBackgroundTransforms,
+  computeSongColorPalette,
+  StageReactivityTracker,
+  type ReactiveColorPalette,
+  type SongColorInput,
+} from '@/core/audio/stageReactivity';
 import { computeEffectiveTimeMs, findActiveLineIndex } from '@/core/lyrics/syncEngine';
 import { isOnline as checkIsOnline, subscribeNetworkStatus } from '@/core/platform/networkStatus';
 import { useThemeStore } from '@/core/theme/themeStore';
@@ -42,6 +48,39 @@ function safePlayBackgroundVideo(video: HTMLVideoElement): void {
   }
 }
 
+function applyPaletteCssVars(
+  wrap: HTMLDivElement | null,
+  palette: ReactiveColorPalette | null,
+  cache?: { aura1: string; aura2: string; tint: string },
+): void {
+  if (!wrap) {
+    return;
+  }
+  if (!palette) {
+    wrap.style.removeProperty('--kf-aura-1');
+    wrap.style.removeProperty('--kf-aura-2');
+    wrap.style.removeProperty('--kf-song-tint');
+    if (cache) {
+      cache.aura1 = '';
+      cache.aura2 = '';
+      cache.tint = '';
+    }
+    return;
+  }
+  if (!cache || palette.primaryAura !== cache.aura1) {
+    wrap.style.setProperty('--kf-aura-1', palette.primaryAura);
+    if (cache) cache.aura1 = palette.primaryAura;
+  }
+  if (!cache || palette.secondaryAura !== cache.aura2) {
+    wrap.style.setProperty('--kf-aura-2', palette.secondaryAura);
+    if (cache) cache.aura2 = palette.secondaryAura;
+  }
+  if (!cache || palette.ambientTint !== cache.tint) {
+    wrap.style.setProperty('--kf-song-tint', palette.ambientTint);
+    if (cache) cache.tint = palette.ambientTint;
+  }
+}
+
 export function StageBackground({
   hidden = false,
   suspendYouTubeBg = false,
@@ -61,27 +100,25 @@ export function StageBackground({
 
   const status = usePlayerStore((state) => state.status);
   const activeTrackId = usePlayerStore((state) => state.activeTrack?.id ?? null);
+  const activeTrackTitle = usePlayerStore((state) => state.activeTrack?.title ?? '');
+  const activeTrackArtist = usePlayerStore((state) => state.activeTrack?.artist ?? '');
   const tempoRate = usePlayerStore((state) => state.tempoRate);
   const lyricsDoc = usePlayerStore((state) => state.lyricsDoc);
-  const syncOffsetMs = usePlayerStore((state) => state.syncOffsetMs);
   const getCurrentTimeMs = usePlayerStore((state) => state.getCurrentTimeMs);
   const getAudioFrequencyData = usePlayerStore((state) => state.getAudioFrequencyData);
 
   const bgLayerRef = useRef<HTMLDivElement | null>(null);
   const motionRef = useRef<HTMLDivElement | null>(null);
+  const reactiveWrapRef = useRef<HTMLDivElement | null>(null);
   const auraPrimaryRef = useRef<HTMLDivElement | null>(null);
   const auraSecondaryRef = useRef<HTMLDivElement | null>(null);
   const scrimRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const trackerRef = useRef(new StageReactivityTracker());
-  const syncOffsetRef = useRef(syncOffsetMs);
   const tempoRateRef = useRef(tempoRate);
   const lyricsDocRef = useRef(lyricsDoc);
-
-  useEffect(() => {
-    syncOffsetRef.current = syncOffsetMs;
-  }, [syncOffsetMs]);
+  const activeTrackRef = useRef<SongColorInput | null>(null);
 
   useEffect(() => {
     tempoRateRef.current = tempoRate;
@@ -90,6 +127,12 @@ export function StageBackground({
   useEffect(() => {
     lyricsDocRef.current = lyricsDoc;
   }, [lyricsDoc]);
+
+  useEffect(() => {
+    activeTrackRef.current = activeTrackId
+      ? { id: activeTrackId, title: activeTrackTitle, artist: activeTrackArtist }
+      : null;
+  }, [activeTrackId, activeTrackTitle, activeTrackArtist]);
 
   const [isOnline, setIsOnline] = useState<boolean>(checkIsOnline);
   const [failedRemoteUrl, setFailedRemoteUrl] = useState<string | null>(null);
@@ -166,6 +209,21 @@ export function StageBackground({
   const suppressMotionTransform = isVideoOrIframe || blurPx > 0;
   const activeAuraPreset = showScenic ? activeScenicPreset : backgroundPreset;
 
+  // Apply deterministic song-adaptive palette whenever the active track or surface mode changes
+  useEffect(() => {
+    if (hidden) {
+      return;
+    }
+    const song: SongColorInput | null = activeTrackId
+      ? { id: activeTrackId, title: activeTrackTitle, artist: activeTrackArtist }
+      : null;
+    const palette = computeSongColorPalette(song, undefined, {
+      isMediaBackground: !showScenic,
+      reducedMotion: prefersReducedMotion(),
+    });
+    applyPaletteCssVars(reactiveWrapRef.current, palette);
+  }, [hidden, activeTrackId, activeTrackTitle, activeTrackArtist, showScenic]);
+
   // Reset reactivity tracker on track swap
   useEffect(() => {
     trackerRef.current.reset();
@@ -208,10 +266,12 @@ export function StageBackground({
     const freqBins = new Uint8Array(128);
     const MIN_STEP_MS = 33; // ~30fps cap prevents excessive compositor churn
     const LINE_CACHE_MS = 180;
+    const COLOR_UPDATE_MS = 280;
     let rafId = 0;
     let lastNowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     let lastRenderMs = lastNowMs - MIN_STEP_MS;
     let lastLineLookupMs = lastNowMs - LINE_CACHE_MS;
+    let lastColorUpdateMs = lastNowMs - COLOR_UPDATE_MS;
     let cachedActiveIdx = -1;
     let elapsedSec = 0;
     let prevMotion = '';
@@ -219,6 +279,7 @@ export function StageBackground({
     let prevAura1Op = '';
     let prevAura2Tf = '';
     let prevAura2Op = '';
+    const paletteCache = { aura1: '', aura2: '', tint: '' };
 
     const tick = () => {
       rafId = window.requestAnimationFrame(tick);
@@ -236,7 +297,8 @@ export function StageBackground({
       elapsedSec += dtSec;
 
       const hasFreq = getAudioFrequencyData(freqBins);
-      const effectiveMs = computeEffectiveTimeMs(getCurrentTimeMs(), syncOffsetRef.current);
+      const liveSyncOffsetMs = usePlayerStore.getState().syncOffsetMs;
+      const effectiveMs = computeEffectiveTimeMs(getCurrentTimeMs(), liveSyncOffsetMs);
 
       if (nowMs - lastLineLookupMs >= LINE_CACHE_MS) {
         const doc = lyricsDocRef.current;
@@ -284,13 +346,21 @@ export function StageBackground({
           prevAura2Op = op2;
         }
       }
+
+      if (activeTrackRef.current && nowMs - lastColorUpdateMs >= COLOR_UPDATE_MS) {
+        lastColorUpdateMs = nowMs;
+        const dynamicPalette = computeSongColorPalette(activeTrackRef.current, metrics, {
+          isMediaBackground: !showScenic,
+        });
+        applyPaletteCssVars(reactiveWrapRef.current, dynamicPalette, paletteCache);
+      }
     };
 
     rafId = window.requestAnimationFrame(tick);
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [hidden, status, suppressMotionTransform, getAudioFrequencyData, getCurrentTimeMs]);
+  }, [hidden, status, showScenic, suppressMotionTransform, getAudioFrequencyData, getCurrentTimeMs]);
 
   useEffect(() => {
     const vid = videoRef.current;
@@ -420,10 +490,12 @@ export function StageBackground({
 
       {/* Rendered outside the blurred layer so animated auras never re-trigger full-viewport blur */}
       <div
+        ref={reactiveWrapRef}
         data-reactive-active={status === 'playing' ? 'true' : 'false'}
         data-bg-preset={activeAuraPreset}
         className="kf-stage-reactive-wrap"
       >
+        <div className="kf-stage-reactive-tint" />
         <div ref={auraPrimaryRef} className="kf-stage-reactive-aura" />
         <div ref={auraSecondaryRef} className="kf-stage-reactive-accent" />
       </div>

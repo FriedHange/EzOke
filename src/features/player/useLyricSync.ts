@@ -42,14 +42,11 @@ export function useLyricSync(): LyricSyncState {
     instrumentalGap: INITIAL_GAP,
   });
 
-  // Keep mutable refs so nudging syncOffsetMs updates immediately on the current frame
-  // without tearing down and restarting the requestAnimationFrame loop.
+  // Keep mutable doc ref for optional lookup while live state comes directly from store.
   const lyricsDocRef = useRef(lyricsDoc);
-  const syncOffsetRef = useRef(syncOffsetMs);
   useEffect(() => {
     lyricsDocRef.current = lyricsDoc;
-    syncOffsetRef.current = syncOffsetMs;
-  }, [lyricsDoc, syncOffsetMs]);
+  }, [lyricsDoc]);
 
   const lastSnapshotRef = useRef({
     activeLineIndex: -1,
@@ -60,7 +57,8 @@ export function useLyricSync(): LyricSyncState {
   });
 
   const syncNow = useCallback(() => {
-    const doc = lyricsDocRef.current;
+    const { lyricsDoc: liveDoc, syncOffsetMs: liveSyncOffsetMs } = usePlayerStore.getState();
+    const doc = liveDoc ?? lyricsDocRef.current;
     if (!doc || !doc.isSynced || doc.lines.length === 0) {
       const prev = lastSnapshotRef.current;
       if (prev.activeLineIndex !== -1 || prev.activeWordIndex !== -1 || prev.isInstrumental) {
@@ -81,7 +79,7 @@ export function useLyricSync(): LyricSyncState {
     }
 
     const currentTimeMs = playbackController.getCurrentTimeMs();
-    const effectiveTimeMs = computeEffectiveTimeMs(currentTimeMs, syncOffsetRef.current);
+    const effectiveTimeMs = computeEffectiveTimeMs(currentTimeMs, liveSyncOffsetMs);
     const activeLineIndex = findActiveLineIndex(doc.lines, effectiveTimeMs);
     const activeLine = activeLineIndex >= 0 ? doc.lines[activeLineIndex] : undefined;
     const activeWordIndex = findActiveWordIndex(activeLine, effectiveTimeMs);
@@ -114,6 +112,16 @@ export function useLyricSync(): LyricSyncState {
       });
     }
   }, []);
+
+  useEffect(() => {
+    lastSnapshotRef.current = {
+      activeLineIndex: -1,
+      activeWordIndex: -1,
+      isInstrumental: false,
+      remainingSec: -1,
+      nextLineIndex: -1,
+    };
+  }, [activeTrackId]);
 
   useEffect(() => {
     syncNow();

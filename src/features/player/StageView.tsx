@@ -25,6 +25,7 @@ import { Button, MobileBottomSheet, Skeleton, useToastStore } from '@/components
 import { navigateTo } from '@/core/platform/appRoute';
 import { isOnline as checkIsOnline, subscribeNetworkStatus } from '@/core/platform/networkStatus';
 import { useThemeStore } from '@/core/theme/themeStore';
+import { useLibraryStore } from '@/store/libraryStore';
 import { usePlayerStore } from '@/store/playerStore';
 import { useQueueStore } from '@/store/queueStore';
 import { useSessionStore } from '@/store/sessionStore';
@@ -126,6 +127,7 @@ export function StageView() {
   const denyPendingGuest = useSessionStore((state) => state.denyPendingGuest);
 
   const hydrateTheme = useThemeStore((state) => state.hydrate);
+  const hydrateLibrary = useLibraryStore((state) => state.hydrate);
   const showToast = useToastStore((state) => state.showToast);
 
   const { activeLineIndex, activeWordIndex, instrumentalGap, syncNow } = useLyricSync();
@@ -165,7 +167,8 @@ export function StageView() {
 
   useEffect(() => {
     void hydrateTheme();
-  }, [hydrateTheme]);
+    void hydrateLibrary();
+  }, [hydrateTheme, hydrateLibrary]);
 
   useEffect(() => {
     return subscribeNetworkStatus(setIsOnline);

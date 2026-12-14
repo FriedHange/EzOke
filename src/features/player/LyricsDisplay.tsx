@@ -187,11 +187,6 @@ export function LyricsDisplay({
   });
   const activeAnimationsRef = useRef<WeakMap<HTMLElement, Animation>>(new WeakMap());
 
-  const syncOffsetRef = useRef(syncOffsetMs);
-  useEffect(() => {
-    syncOffsetRef.current = syncOffsetMs;
-  }, [syncOffsetMs]);
-
   const fontScale = propFontScale ?? storeFontScale;
 
   const isBeforeStart = activeLineIndex < 0;
@@ -249,7 +244,8 @@ export function LyricsDisplay({
       return;
     }
 
-    const effectiveMs = computeEffectiveTimeMs(getCurrentTimeMs(), syncOffsetRef.current);
+    const liveOffsetMs = usePlayerStore.getState().syncOffsetMs;
+    const effectiveMs = computeEffectiveTimeMs(getCurrentTimeMs(), liveOffsetMs);
     const pcts = computeWordSweepPcts(sweepWords, effectiveMs);
     for (let i = 0; i < sweepWords.length; i += 1) {
       const target = wordFillRefs.current[i];
@@ -388,6 +384,9 @@ export function LyricsDisplay({
     const prevState = prevActiveRef.current;
     const sameDoc = prevState.docId === docId;
     const lineChanged = prevState.activeLineIndex !== activeLineIndex;
+    const isLargeJump =
+      prevState.activeLineIndex >= -1 &&
+      Math.abs(activeLineIndex - prevState.activeLineIndex) > 1;
     const shouldAnimate =
       !hidden &&
       introCountdown === null &&
@@ -395,21 +394,30 @@ export function LyricsDisplay({
       !prefersReducedMotion() &&
       sameDoc &&
       lineChanged &&
+      !isLargeJump &&
       visibleLines.length > 0;
 
     const dir = activeLineIndex >= prevState.activeLineIndex ? 1 : -1;
+
+    if (!sameDoc || lineChanged) {
+      for (const item of visibleLines) {
+        const node = lineNodeRefs.current.get(item.lineIndex);
+        if (!node) {
+          continue;
+        }
+        const priorAnim = activeAnimationsRef.current.get(node);
+        if (priorAnim) {
+          priorAnim.cancel();
+          activeAnimationsRef.current.delete(node);
+        }
+      }
+    }
 
     if (shouldAnimate) {
       for (const item of visibleLines) {
         const node = lineNodeRefs.current.get(item.lineIndex);
         if (!node || typeof node.animate !== 'function') {
           continue;
-        }
-
-        const priorAnim = activeAnimationsRef.current.get(node);
-        if (priorAnim) {
-          priorAnim.cancel();
-          activeAnimationsRef.current.delete(node);
         }
 
         const prevTop = prevTopsRef.current.get(item.lineIndex);

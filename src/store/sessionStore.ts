@@ -398,7 +398,7 @@ function executeRemoteCommandOnHost(
       break;
     case 'sync-offset':
       if (typeof value === 'number' && Number.isFinite(value)) {
-        player.setSyncOffsetMs(value);
+        player.nudgeSyncOffset(value);
       }
       break;
     case 'cycle-theme':
