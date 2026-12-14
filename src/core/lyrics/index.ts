@@ -1,0 +1,59 @@
+export { parseLrc, serializeLrc, type ParseLrcOptions } from './lrcParser';
+export { parseTtml, parseTtmlTimestampMs, type ParseTtmlOptions } from './ttmlParser';
+export {
+  stripParentheticalsFromDocument,
+  stripParentheticalsFromLine,
+  stripParentheticalsFromText,
+  stripParentheticalsFromWords,
+} from './parentheticalFilter';
+export {
+  computeAutoDurationOffsetMs,
+  computeEffectiveTimeMs,
+  DEFAULT_INSTRUMENTAL_GAP_MS,
+  findActiveLineIndex,
+  findActiveWordIndex,
+  getInstrumentalGapInfo,
+  type InstrumentalGapInfo,
+} from './syncEngine';
+export { parseYouTubeSongTitle, type ParsedSongTitle, type SongTitlePair } from './titleParser';
+export {
+  buildSyllableSweepWords,
+  buildSweepWords,
+  computeWordSweepPcts,
+  countWordSyllables,
+  getPunctuationPauseUnits,
+  splitWordIntoSyllables,
+  type BuildSweepWordsOptions,
+  type SweepWordSpan,
+} from './sweepTiming';
+export type { LyricsCandidate, LyricsProvider, LyricsQuery, LyricsStructuredQuery } from './LyricsProvider';
+export {
+  BetterLyricsProvider,
+  betterLyricsProvider,
+  parseLyricsPlusJson,
+  UnisonProvider,
+  unisonProvider,
+  type BetterLyricsProviderOptions,
+  type LyricsPlusLineItem,
+  type LyricsPlusResponsePayload,
+  type LyricsPlusSyllabusItem,
+  type UnisonProviderOptions,
+} from './BetterLyricsProvider';
+export {
+  LrclibProvider,
+  lrclibProvider,
+  sortLrclibCandidates,
+  type LrclibApiRecord,
+  type LrclibProviderOptions,
+} from './LrclibProvider';
+export {
+  ProxyLyricsProvider,
+  proxyLyricsProvider,
+  type ProxyLyricsProviderOptions,
+} from './ProxyLyricsProvider';
+export {
+  LyricsService,
+  lyricsService,
+  type LyricsServiceDependencies,
+  type ResolveLyricsOptions,
+} from './LyricsService';

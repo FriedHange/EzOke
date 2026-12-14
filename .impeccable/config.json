@@ -1,0 +1,20 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-12-14T10:34:56.592Z",
+        "reason": "Pre-existing Filipino videoke stage lyric font presets ('Arial Black', 'Arial Rounded MT Bold') in src/index.css"
+      },
+      {
+        "rule": "overused-font",
+        "value": "plus jakarta sans",
+        "createdAt": "2026-12-14T10:37:44.288Z",
+        "reason": "DESIGN.md section 5 explicitly pins @fontsource/plus-jakarta-sans for KaraokeFlow"
+      }
+    ]
+  }
+}

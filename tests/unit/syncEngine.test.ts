@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import {
+  computeAutoDurationOffsetMs,
+  computeEffectiveTimeMs,
+  findActiveLineIndex,
+  findActiveWordIndex,
+  getInstrumentalGapInfo,
+} from '@/core/lyrics/syncEngine';
+import type { LyricLine } from '@/types/lyrics';
+
+const SAMPLE_LINES: LyricLine[] = [
+  {
+    timeMs: 10000,
+    endTimeMs: 14000,
+    text: 'First line here',
+    words: [
+      { timeMs: 10000, text: 'First' },
+      { timeMs: 11200, text: 'line' },
+      { timeMs: 12500, text: 'here' },
+    ],
+  },
+  { timeMs: 15000, endTimeMs: 18000, text: 'Second line here' },
+  { timeMs: 28000, endTimeMs: 32000, text: 'After instrumental break' },
+  { timeMs: 33000, text: 'Final line' },
+];
+
+describe('syncEngine', () => {
+  it('returns -1 before first line, exact index during line, and last index after final line', () => {
+    expect(findActiveLineIndex([], 5000)).toBe(-1);
+    expect(findActiveLineIndex(SAMPLE_LINES, Number.NaN)).toBe(-1);
+    expect(findActiveLineIndex(SAMPLE_LINES, 0)).toBe(-1);
+    expect(findActiveLineIndex(SAMPLE_LINES, 9999)).toBe(-1);
+
+    expect(findActiveLineIndex(SAMPLE_LINES, 10000)).toBe(0);
+    expect(findActiveLineIndex(SAMPLE_LINES, 14999)).toBe(0);
+    expect(findActiveLineIndex(SAMPLE_LINES, 15000)).toBe(1);
+    expect(findActiveLineIndex(SAMPLE_LINES, 28000)).toBe(2);
+    expect(findActiveLineIndex(SAMPLE_LINES, 33000)).toBe(3);
+    expect(findActiveLineIndex(SAMPLE_LINES, 120000)).toBe(3);
+  });
+
+  it('shifts lookup deterministically with positive and negative syncOffsetMs', () => {
+    // Track at 9600ms + 500ms offset = 10100ms -> activates line at 10000ms earlier
+    const earlierTime = computeEffectiveTimeMs(9600, 500);
+    expect(earlierTime).toBe(10100);
+    expect(findActiveLineIndex(SAMPLE_LINES, earlierTime)).toBe(0);
+
+    // Track at 10200ms - 500ms offset = 9700ms -> still before first line
+    const laterTime = computeEffectiveTimeMs(10200, -500);
+    expect(laterTime).toBe(9700);
+    expect(findActiveLineIndex(SAMPLE_LINES, laterTime)).toBe(-1);
+  });
+
+  it('resolves Enhanced LRC active word index via binary search', () => {
+    const elrcLine = SAMPLE_LINES[0];
+    const plainLine = SAMPLE_LINES[1];
+
+    expect(findActiveWordIndex(plainLine, 15500)).toBe(-1);
+    expect(findActiveWordIndex(null, 10000)).toBe(-1);
+    expect(findActiveWordIndex(elrcLine, 9999)).toBe(-1);
+    expect(findActiveWordIndex(elrcLine, 10000)).toBe(0);
+    expect(findActiveWordIndex(elrcLine, 11199)).toBe(0);
+    expect(findActiveWordIndex(elrcLine, 11200)).toBe(1);
+    expect(findActiveWordIndex(elrcLine, 12500)).toBe(2);
+    expect(findActiveWordIndex(elrcLine, 13999)).toBe(2);
+  });
+
+  it('detects intro and inter-line instrumental breaks >= 8000ms', () => {
+    // Intro gap: 0 -> 10000ms (10s >= 8s)
+    const intro = getInstrumentalGapInfo(SAMPLE_LINES, 2500);
+    expect(intro.isInstrumental).toBe(true);
+    expect(intro.gapStartMs).toBe(0);
+    expect(intro.gapEndMs).toBe(10000);
+    expect(intro.remainingMs).toBe(7500);
+    expect(intro.progress).toBeCloseTo(0.25);
+    expect(intro.nextLineIndex).toBe(0);
+
+    // During line 0..1 (short 1s gap between 14000 and 15000) -> not instrumental
+    expect(getInstrumentalGapInfo(SAMPLE_LINES, 14500).isInstrumental).toBe(false);
+
+    // Inter-line gap between 18000 and 28000 (10s >= 8s)
+    const midBreak = getInstrumentalGapInfo(SAMPLE_LINES, 23000);
+    expect(midBreak.isInstrumental).toBe(true);
+    expect(midBreak.gapStartMs).toBe(18000);
+    expect(midBreak.gapEndMs).toBe(28000);
+    expect(midBreak.durationMs).toBe(10000);
+    expect(midBreak.remainingMs).toBe(5000);
+    expect(midBreak.progress).toBeCloseTo(0.5);
+    expect(midBreak.nextLineIndex).toBe(2);
+
+    // While singing line 1 (15000..18000 before endTimeMs) -> not instrumental yet
+    expect(getInstrumentalGapInfo(SAMPLE_LINES, 16000).isInstrumental).toBe(false);
+
+    // After final line -> not instrumental
+    expect(getInstrumentalGapInfo(SAMPLE_LINES, 45000).isInstrumental).toBe(false);
+  });
+
+  it('treats empty spacer cues as instrumental break markers', () => {
+    const withSpacer: LyricLine[] = [
+      { timeMs: 5000, text: 'Verse' },
+      { timeMs: 9000, text: '' },
+      { timeMs: 21000, text: 'Bridge' },
+    ];
+
+    const gap = getInstrumentalGapInfo(withSpacer, 15000);
+    expect(gap.isInstrumental).toBe(true);
+    expect(gap.gapStartMs).toBe(9000);
+    expect(gap.gapEndMs).toBe(21000);
+    expect(gap.nextLineIndex).toBe(2);
+  });
+
+  it('computes automatic duration-mismatch delay/advance offset bounded to +/-10s', () => {
+    // Track matches within 1.5s -> 0 offset
+    expect(computeAutoDurationOffsetMs(181000, 180)).toBe(0);
+    // YouTube karaoke video is 5s longer (e.g. 5s intro slate) -> delay lyrics by -5000ms
+    expect(computeAutoDurationOffsetMs(185000, 180)).toBe(-5000);
+    // Video is 3s shorter than official track -> advance lyrics by +3000ms
+    expect(computeAutoDurationOffsetMs(177000, 180)).toBe(3000);
+    // Clamped at +/-10000ms for 15s difference
+    expect(computeAutoDurationOffsetMs(195000, 180)).toBe(-10000);
+    // Huge >30s mismatch (different remix/medley) -> 0
+    expect(computeAutoDurationOffsetMs(240000, 180)).toBe(0);
+  });
+});

@@ -1,0 +1,11 @@
+name = "karaokeflow-lyrics-proxy"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+[vars]
+# Comma-separated browser origins allowed to call the proxy, or "*" for open access
+ALLOWED_ORIGINS = "*"
+
+# Configure secrets via Wrangler instead of committing them here:
+# npx wrangler secret put UPSTREAM_LYRICS_URL
+# npx wrangler secret put UPSTREAM_API_KEY
