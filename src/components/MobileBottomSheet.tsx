@@ -18,8 +18,8 @@ export interface MobileBottomSheetProps {
 const SIZE_CLASSES: Record<MobileBottomSheetSize, string> = {
   sm: 'md:max-w-sm',
   md: 'md:max-w-lg',
-  lg: 'md:max-w-2xl',
-  xl: 'md:max-w-4xl',
+  lg: 'md:max-w-2xl 2xl:max-w-4xl',
+  xl: 'md:max-w-4xl 2xl:max-w-6xl',
 };
 
 const SWIPE_CLOSE_THRESHOLD_PX = 72;

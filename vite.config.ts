@@ -13,7 +13,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/*.png', 'impulse-responses/*.wav'],
+      includeAssets: ['icons/*.png', 'logos/*.png', 'impulse-responses/*.wav'],
       manifest: {
         name: 'EzOke',
         short_name: 'EzOke',

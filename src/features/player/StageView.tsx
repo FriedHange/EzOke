@@ -430,6 +430,13 @@ export function StageView() {
         <div className="fixed inset-0 z-10 flex items-center justify-center px-4 pt-16 pb-24 md:pt-20 md:pb-32 pointer-events-none">
           {/* Mobile (< 768px): Decluttered Standby Card */}
           <div className="md:hidden pointer-events-auto w-full max-w-sm rounded-2xl border border-seam/80 bg-chrome/80 backdrop-blur-md p-6 text-center shadow-2xl flex flex-col items-center gap-4">
+            <img
+              src="/logos/ezoke-logo-wide.png"
+              alt="EzOke"
+              width={128}
+              height={38}
+              className="h-8 w-auto object-contain shrink-0"
+            />
             <div>
               <h1 className="text-xl font-bold text-ink">Ready to Sing</h1>
               <p className="mt-1.5 text-sm text-muted">Pick a song or connect to a TV Host</p>
@@ -462,7 +469,14 @@ export function StageView() {
           </div>
 
           {/* Desktop (>= 768px): Full Videoke Attract Card */}
-          <div className="hidden md:flex pointer-events-auto w-full max-w-xl rounded-2xl border border-seam/80 bg-chrome/75 backdrop-blur-md p-8 text-center shadow-2xl flex-col items-center gap-4">
+          <div className="hidden md:flex pointer-events-auto w-full max-w-xl 2xl:max-w-2xl rounded-2xl border border-seam/80 bg-chrome/75 backdrop-blur-md p-8 text-center shadow-2xl flex-col items-center gap-4">
+            <img
+              src="/logos/ezoke-logo-wide.png"
+              alt="EzOke"
+              width={168}
+              height={50}
+              className="h-10 2xl:h-12 w-auto object-contain shrink-0"
+            />
             <div className="kf-led-code rounded-lg px-4 py-2 text-lg font-bold">1 0 0 0 1</div>
             <div>
               <h1 className="text-2xl font-bold text-ink">Ready for the next song</h1>

@@ -30,6 +30,13 @@ export function RoleChoiceModal({ open, onDismiss }: RoleChoiceModalProps) {
       size="md"
     >
       <div className="flex flex-col gap-3">
+        <img
+          src="/logos/ezoke-logo-wide.png"
+          alt="EzOke"
+          width={118}
+          height={35}
+          className="h-7 w-auto object-contain mx-auto shrink-0"
+        />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button
             type="button"

@@ -213,17 +213,25 @@
 
 .kf-yt-host-pip {
   position: fixed;
-  top: calc(4rem + env(safe-area-inset-top, 0px));
+  top: calc(3.75rem + env(safe-area-inset-top, 0px));
   bottom: auto;
-  right: 0.75rem;
+  right: 0.5rem;
   width: 200px;
   height: 200px;
+  transform: scale(0.62);
+  transform-origin: top right;
   z-index: 5;
   border-radius: 0.75rem;
   overflow: hidden;
   border: 1px solid var(--kf-seam);
   background-color: #090b0f;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+@media (max-width: 380px) {
+  .kf-yt-host-pip {
+    transform: scale(0.56);
+  }
 }
 
 @media (min-width: 768px) {
@@ -233,6 +241,22 @@
     right: 1.25rem;
     width: 200px;
     height: 200px;
+    transform: scale(0.95);
+    transform-origin: top right;
+  }
+}
+
+@media (min-width: 1024px) {
+  .kf-yt-host-pip {
+    transform: scale(1);
+  }
+}
+
+@media (min-width: 1920px) {
+  .kf-yt-host-pip {
+    top: calc(5.5rem + env(safe-area-inset-top, 0px));
+    right: max(1.5rem, calc((100vw - 112rem) / 2 + 1.5rem));
+    transform: scale(1.12);
   }
 }
 
@@ -649,27 +673,37 @@
  * ============================================================================ */
 
 .kf-stage-lyric-active {
-  font-size: calc(clamp(1.25rem, 5.5vw, 2rem) * var(--kf-lyric-scale, 1));
+  font-size: calc(clamp(1.2rem, min(5.4vw, 5.2dvh), 2rem) * var(--kf-lyric-scale, 1));
   line-height: 1.25;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 
 .kf-stage-lyric-next {
-  font-size: calc(clamp(1rem, 3.8vw, 1.25rem) * var(--kf-lyric-scale, 1));
+  font-size: calc(clamp(0.95rem, min(3.6vw, 3.3dvh), 1.25rem) * var(--kf-lyric-scale, 1));
   line-height: 1.4;
   font-weight: 500;
 }
 
 @media (min-width: 768px) {
   .kf-stage-lyric-active {
-    font-size: calc(clamp(2rem, 4vw, 3.5rem) * var(--kf-lyric-scale, 1));
+    font-size: calc(clamp(1.85rem, min(3.8vw, 6.4dvh), 3.6rem) * var(--kf-lyric-scale, 1));
     line-height: 1.2;
   }
 
   .kf-stage-lyric-next {
-    font-size: calc(clamp(1.125rem, 2.2vw, 1.5rem) * var(--kf-lyric-scale, 1));
+    font-size: calc(clamp(1.1rem, min(2.1vw, 3.4dvh), 1.65rem) * var(--kf-lyric-scale, 1));
     line-height: 1.35;
+  }
+}
+
+@media (min-width: 1920px) {
+  .kf-stage-lyric-active {
+    font-size: calc(clamp(2.5rem, min(3.2vw, 6.8dvh), 4.5rem) * var(--kf-lyric-scale, 1));
+  }
+
+  .kf-stage-lyric-next {
+    font-size: calc(clamp(1.3rem, min(1.8vw, 3.6dvh), 2.1rem) * var(--kf-lyric-scale, 1));
   }
 }
 
@@ -904,7 +938,7 @@
 }
 
 .kf-nostalgia-title {
-  font-size: clamp(2rem, 7vw, 4.5rem);
+  font-size: clamp(1.85rem, min(6.5vw, 9dvh), 4.5rem);
   line-height: 1.1;
   color: #ff8c00;
   font-weight: 800;
@@ -916,7 +950,7 @@
 }
 
 .kf-nostalgia-label {
-  font-size: clamp(1rem, 3.2vw, 1.5rem);
+  font-size: clamp(0.95rem, min(3vw, 4.2dvh), 1.5rem);
   line-height: 1.2;
   color: #facc15;
   font-weight: 800;
@@ -926,7 +960,7 @@
 }
 
 .kf-nostalgia-artist {
-  font-size: clamp(1.25rem, 4vw, 2.25rem);
+  font-size: clamp(1.2rem, min(3.8vw, 5.5dvh), 2.25rem);
   line-height: 1.15;
   color: #ffffff;
   font-weight: 800;
@@ -1118,6 +1152,30 @@
   }
 }
 
+@media (min-width: 1920px) {
+  .kf-lyric-layout-container[data-lyric-layout='bottom-third'] {
+    padding-bottom: clamp(9.5rem, 15dvh, 13rem);
+  }
+
+  .kf-lyric-layout-container[data-lyric-layout='center-stage'] {
+    padding-bottom: clamp(7rem, 11dvh, 10rem);
+  }
+
+  .kf-lyric-layout-container[data-lyric-layout='top-stage'] {
+    padding-top: clamp(7rem, 11dvh, 9.5rem);
+    padding-bottom: clamp(8rem, 12dvh, 10rem);
+  }
+
+  .kf-lyric-layout-container[data-lyric-layout='dual-split'] {
+    padding-bottom: clamp(9.5rem, 14dvh, 12.5rem);
+  }
+
+  .kf-lyric-layout-container[data-lyric-layout='teleprompter'] {
+    padding-top: clamp(6rem, 9dvh, 8.5rem);
+    padding-bottom: clamp(8rem, 12dvh, 10rem);
+  }
+}
+
 .kf-host-dock {
   display: none;
 }
@@ -1174,7 +1232,10 @@
 
   [data-stage-playing='true'] .kf-yt-host-pip {
     top: auto;
-    bottom: 4.75rem;
+    bottom: 4.5rem;
+    right: 0.5rem;
+    transform: scale(0.54);
+    transform-origin: bottom right;
   }
 }
 
@@ -1660,6 +1721,10 @@
 .kf-lp-filter-bar {
   scrollbar-width: none;
   overscroll-behavior-x: contain;
+}
+
+.kf-lp-hero-title {
+  font-size: clamp(2.1rem, min(4.2vw, 6.2dvh), 4rem);
 }
 
 @media (hover: hover) and (pointer: fine) {

@@ -509,7 +509,7 @@ export function LyricsDisplay({
     >
       <div
         className={[
-          'w-full max-w-5xl flex flex-col gap-3 sm:gap-5',
+          'w-full max-w-[min(92vw,76rem)] 2xl:max-w-[min(86vw,92rem)] flex flex-col gap-3 sm:gap-5',
           isDualSplit ? 'items-stretch' : 'items-center text-center',
         ].join(' ')}
       >
@@ -568,7 +568,7 @@ export function LyricsDisplay({
               aria-current={isActive ? 'true' : undefined}
               data-line-role={item.role}
               className={[
-                'kf-lyric-line pointer-events-auto max-w-5xl break-words kf-control',
+                'kf-lyric-line pointer-events-auto max-w-[min(92vw,76rem)] 2xl:max-w-[min(86vw,92rem)] break-words kf-control',
                 roleClass,
                 item.alignClass,
               ]

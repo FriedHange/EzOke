@@ -6,7 +6,6 @@ import {
   ListMusic,
   Menu,
   Mic,
-  Mic2,
   Monitor,
   MonitorPlay,
   Music4,
@@ -204,14 +203,15 @@ export function LandingPage() {
       <div className="relative z-10 min-h-dvh flex flex-col">
         {/* Sticky Navigation */}
         <header className="sticky top-0 z-40 kf-safe-top bg-canvas/85 backdrop-blur-md border-b border-seam">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+          <div className="max-w-[min(92vw,96rem)] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
             <a href="#top" className="inline-flex items-center gap-2.5 min-h-11 pr-1 kf-control">
-              <span className="w-9 h-9 rounded-xl bg-accent text-accent-ink inline-flex items-center justify-center shrink-0">
-                <Mic2 className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <span className="text-xl font-extrabold tracking-tight text-ink">
-                EZ<span className="text-accent-hover">oke</span>
-              </span>
+              <img
+                src="/logos/ezoke-logo-wide.png"
+                alt="EzOke"
+                width={128}
+                height={38}
+                className="h-8 sm:h-9 w-auto object-contain shrink-0"
+              />
               <span className="hidden sm:inline-block font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-tint text-accent-hover border border-accent/30">
                 v2.0
               </span>
@@ -317,11 +317,11 @@ export function LandingPage() {
 
         <main id="top" className="flex-1">
           {/* HERO */}
-          <section className="py-9 sm:py-14 lg:py-16 min-h-[calc(100svh-4rem)] flex items-center">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
+          <section className="py-9 sm:py-14 lg:py-16 min-h-[min(calc(100svh-4rem),56rem)] flex items-center">
+            <div className="max-w-[min(92vw,96rem)] mx-auto px-4 sm:px-6 lg:px-8 w-full">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-9 lg:gap-11 items-center">
                 <div className="lg:col-span-6 flex flex-col gap-5">
-                  <h1 className="text-4xl sm:text-5xl lg:text-[3.45rem] font-extrabold tracking-tight leading-[1.08] text-ink text-balance kf-lp-enter-lead">
+                  <h1 className="kf-lp-hero-title font-extrabold tracking-tight leading-[1.08] text-ink text-balance kf-lp-enter-lead">
                     Your TV runs the <span className="text-accent-hover">videoke stage.</span> Every
                     phone is the songbook.
                   </h1>
@@ -386,7 +386,7 @@ export function LandingPage() {
 
           {/* INTERACTIVE SONGBOOK STRIP (Moving Marquee Carousel) */}
           <div className="border-y border-seam bg-chrome/65 px-4 py-3" aria-label="Sample songbook codes">
-            <div className="max-w-7xl mx-auto relative overflow-hidden kf-lp-carousel-viewport font-mono text-xs sm:text-sm text-muted">
+            <div className="max-w-[min(92vw,96rem)] mx-auto relative overflow-hidden kf-lp-carousel-viewport font-mono text-xs sm:text-sm text-muted">
               <div
                 data-testid="landing-songbook-carousel-track"
                 className="flex items-center w-max kf-lp-carousel-track"
@@ -445,7 +445,7 @@ export function LandingPage() {
 
           {/* FEATURES */}
           <section id="features" className="py-16 sm:py-24">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="max-w-[min(92vw,96rem)] mx-auto px-4 sm:px-6 lg:px-8">
               <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-9">
                 <div>
                   <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-ink text-balance max-w-[24ch]">
@@ -507,7 +507,7 @@ export function LandingPage() {
 
           {/* 3-STEP FLOW */}
           <section id="how-it-works" className="py-16 sm:py-24 border-t border-seam bg-chrome/35">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="max-w-[min(92vw,96rem)] mx-auto px-4 sm:px-6 lg:px-8">
               <div className="text-center max-w-xl mx-auto mb-10">
                 <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-ink text-balance">
                   Ready to sing in three steps.
@@ -554,7 +554,7 @@ export function LandingPage() {
 
           {/* PLATFORMS CTA */}
           <section id="platforms" className="py-16 sm:py-24">
-            <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="max-w-[min(92vw,74rem)] mx-auto px-4 sm:px-6 lg:px-8">
               <div className="rounded-3xl bg-chrome border border-accent/35 p-7 sm:p-11 grid grid-cols-1 md:grid-cols-12 gap-7 items-center">
                 <div className="md:col-span-7 space-y-3">
                   <span className="inline-flex items-center px-3 py-1 rounded-full bg-amber-tint border border-accent/30 font-mono text-xs font-bold text-accent-hover">
@@ -597,12 +597,16 @@ export function LandingPage() {
         </main>
 
         <footer className="border-t border-seam bg-chrome/60 pt-7 pb-8 kf-safe-bottom lg:pb-16">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs sm:text-sm text-muted">
-            <div>
-              <span className="font-extrabold text-ink">
-                EZ<span className="text-accent-hover">oke</span>
-              </span>{' '}
-              &bull; Modern Filipino Videoke Stage &amp; Songbook
+          <div className="max-w-[min(92vw,96rem)] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs sm:text-sm text-muted">
+            <div className="inline-flex items-center gap-2.5 flex-wrap">
+              <img
+                src="/logos/ezoke-logo-wide.png"
+                alt="EzOke"
+                width={94}
+                height={28}
+                className="h-6 w-auto object-contain shrink-0"
+              />
+              <span>&bull; Modern Filipino Videoke Stage &amp; Songbook</span>
             </div>
             <div className="flex flex-wrap items-center gap-5">
               <a href="#stage-demo" className="min-h-11 inline-flex items-center hover:text-accent-hover">

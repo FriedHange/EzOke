@@ -85,8 +85,8 @@ export function SongIntroOverlay() {
       >
         <div
           className={[
-            'w-full max-w-5xl px-4 md:pt-32 text-center',
-            isYouTubePipActive ? 'pt-72' : 'pt-24',
+            'w-full max-w-5xl 2xl:max-w-6xl px-4 md:pt-32 text-center',
+            isYouTubePipActive ? 'pt-48' : 'pt-24',
           ].join(' ')}
         >
           <h2 className="kf-nostalgia-title break-words">{title}</h2>
@@ -95,7 +95,7 @@ export function SongIntroOverlay() {
         <div className="flex-1" />
 
         <div className="pointer-events-auto w-full mb-36 bg-canvas/70 border-y border-ink/25 backdrop-blur-sm">
-          <div className="mx-auto max-w-5xl px-4 py-3 flex flex-col items-stretch sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="mx-auto max-w-5xl 2xl:max-w-6xl px-4 py-3 flex flex-col items-stretch sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="flex items-center gap-4 min-w-0 flex-1">
               <RetroSpeakerIcon />
               {artist ? (
@@ -121,7 +121,7 @@ export function SongIntroOverlay() {
       data-intro-style="modern"
       className="fixed inset-0 z-35 flex items-center justify-center px-4 pt-16 pb-24 pointer-events-none"
     >
-      <div className="pointer-events-auto w-full max-w-lg rounded-2xl border border-accent/50 bg-chrome/90 backdrop-blur-md p-6 sm:p-8 text-center shadow-2xl flex flex-col items-center gap-4">
+      <div className="pointer-events-auto w-full max-w-lg 2xl:max-w-xl rounded-2xl border border-accent/50 bg-chrome/90 backdrop-blur-md p-6 sm:p-8 text-center shadow-2xl flex flex-col items-center gap-4">
         <div className="flex flex-wrap items-center justify-center gap-2">
           {hasDisplayableSongCode(track.songCode) && (
             <div className="kf-led-code rounded-lg px-3.5 py-1.5 text-base sm:text-lg font-bold">

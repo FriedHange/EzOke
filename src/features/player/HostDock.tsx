@@ -216,7 +216,7 @@ export function HostDock({
     >
       <div
         className={[
-          'mx-auto max-w-6xl rounded-2xl border border-seam bg-chrome/92 backdrop-blur-md shadow-2xl',
+          'mx-auto max-w-[min(94vw,84rem)] rounded-2xl border border-seam bg-chrome/92 backdrop-blur-md shadow-2xl',
           'px-3 sm:px-4 py-2.5 flex flex-col gap-2',
           dockShown ? 'pointer-events-auto' : 'pointer-events-none',
         ].join(' ')}

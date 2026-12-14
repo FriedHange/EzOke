@@ -8,7 +8,6 @@ import {
   ListMusic,
   ListPlus,
   LogOut,
-  Mic2,
   Monitor,
   QrCode,
   Search,
@@ -304,9 +303,13 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
       <div className="min-h-dvh w-full bg-canvas text-ink flex flex-col justify-between p-4 sm:p-6 kf-safe-top kf-safe-bottom overflow-x-hidden">
         <header className="w-full max-w-md mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-accent-ink shrink-0">
-              <Mic2 className="h-5 w-5" aria-hidden="true" />
-            </div>
+            <img
+              src="/logos/ezoke-icon.png"
+              alt="EzOke"
+              width={40}
+              height={40}
+              className="h-10 w-10 rounded-xl shrink-0 object-contain"
+            />
             <div className="min-w-0">
               <p className="text-base font-semibold text-ink truncate">EzOke</p>
               <p className="text-xs text-muted truncate">Mobile Songbook & Remote</p>
@@ -544,54 +547,63 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
   return (
     <div className="h-dvh w-full overflow-hidden bg-canvas text-ink flex flex-col">
       {/* Persistent "On TV Now" Mini Header */}
-      <header className="shrink-0 bg-chrome border-b border-seam px-3.5 py-2.5 kf-safe-top flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <Badge variant={transportMode === 'online' ? 'sky' : 'emerald'}>
-              {transportMode === 'online' ? 'Online' : 'LAN'}
-            </Badge>
-            <span className="font-mono text-xs font-semibold text-ink truncate">
-              {clientRoomId}
-            </span>
-            <Badge variant={clientRole === 'cohost' ? 'accent' : 'neutral'}>
-              {clientRole === 'cohost' ? 'Co-Host' : 'Guest'}
-            </Badge>
+      <header className="shrink-0 bg-chrome border-b border-seam px-3.5 py-2.5 kf-safe-top">
+        <div className="max-w-[min(96vw,96rem)] mx-auto flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <img
+                src="/logos/ezoke-monogram.png"
+                alt="EzOke"
+                width={36}
+                height={20}
+                className="h-5 w-auto shrink-0 object-contain"
+              />
+              <Badge variant={transportMode === 'online' ? 'sky' : 'emerald'}>
+                {transportMode === 'online' ? 'Online' : 'LAN'}
+              </Badge>
+              <span className="font-mono text-xs font-semibold text-ink truncate">
+                {clientRoomId}
+              </span>
+              <Badge variant={clientRole === 'cohost' ? 'accent' : 'neutral'}>
+                {clientRole === 'cohost' ? 'Co-Host' : 'Guest'}
+              </Badge>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Badge mono>{queueItems.length}</Badge>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void leaveRoom()}
+                leftIcon={<LogOut className="h-4 w-4" aria-hidden="true" />}
+                aria-label="Leave room"
+                className="min-h-11 px-2.5 text-xs"
+              >
+                Leave
+              </Button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <Badge mono>{queueItems.length}</Badge>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void leaveRoom()}
-              leftIcon={<LogOut className="h-4 w-4" aria-hidden="true" />}
-              aria-label="Leave room"
-              className="min-h-11 px-2.5 text-xs"
-            >
-              Leave
-            </Button>
+          <div className="rounded-lg border border-seam bg-deck px-3 py-2 flex items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-accent">On TV Now</p>
+              <p className="text-sm font-semibold text-ink truncate">
+                {nowPlaying ? `${nowPlaying.title} — ${nowPlaying.artist}` : 'Stage idle'}
+              </p>
+            </div>
+            {activeQueueEntry?.addedBy && (
+              <Badge variant="neutral" className="shrink-0">
+                {activeQueueEntry.addedBy}
+              </Badge>
+            )}
           </div>
-        </div>
-
-        <div className="rounded-lg border border-seam bg-deck px-3 py-2 flex items-center justify-between gap-2 min-w-0">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-accent">On TV Now</p>
-            <p className="text-sm font-semibold text-ink truncate">
-              {nowPlaying ? `${nowPlaying.title} — ${nowPlaying.artist}` : 'Stage idle'}
-            </p>
-          </div>
-          {activeQueueEntry?.addedBy && (
-            <Badge variant="neutral" className="shrink-0">
-              {activeQueueEntry.addedBy}
-            </Badge>
-          )}
         </div>
       </header>
 
       {/* Main Scrollable Tab Body */}
       <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden kf-scroll-contain p-3.5 sm:p-5">
         {activeTab === 'songbook' && (
-          <div className="max-w-2xl mx-auto flex flex-col gap-3.5">
+          <div className="max-w-[min(96vw,84rem)] mx-auto flex flex-col gap-3.5">
             <div className="relative">
               <Search
                 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted"
@@ -652,7 +664,10 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
                 <p className="text-xs text-muted kf-tabular">
                   Showing {visibleCatalog.length} of {filteredCatalog.length} songs
                 </p>
-                <ul aria-label="Host songbook" className="flex flex-col gap-2.5">
+                <ul
+                  aria-label="Host songbook"
+                  className="grid grid-cols-1 lg:grid-cols-2 min-[1920px]:grid-cols-3 gap-2.5"
+                >
                   {visibleCatalog.map((track) => (
                     <li
                       key={track.id}
@@ -720,7 +735,7 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
         )}
 
         {activeTab === 'search' && (
-          <div className="max-w-3xl mx-auto">
+          <div className="max-w-[min(96vw,72rem)] mx-auto">
             <UnifiedSearchPanel
               compact
               hideTier1
@@ -734,7 +749,7 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
         )}
 
         {activeTab === 'queue' && (
-          <div className="max-w-2xl mx-auto h-full">
+          <div className="max-w-[min(96vw,64rem)] mx-auto h-full">
             <QueueDrawer
               itemsOverride={queueItems}
               currentQueueIdOverride={currentQueueId}

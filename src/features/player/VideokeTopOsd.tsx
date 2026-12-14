@@ -77,6 +77,14 @@ export function VideokeTopOsd({
       {/* Mobile (< 768px): Single-row 52px Top Bar */}
       <div className="flex md:hidden h-13 items-center justify-between gap-2 pointer-events-auto">
         <div className="flex items-center gap-2 min-w-0 flex-1">
+          <img
+            src="/logos/ezoke-monogram.png"
+            alt=""
+            aria-hidden="true"
+            width={36}
+            height={20}
+            className="h-5 w-auto shrink-0 object-contain"
+          />
           <span
             aria-hidden="true"
             className={[
@@ -149,7 +157,7 @@ export function VideokeTopOsd({
       </div>
 
       {/* Desktop / TV (>= 768px): Full Videoke OSD */}
-      <div className="hidden md:flex mx-auto max-w-7xl flex-wrap items-start justify-between gap-3">
+      <div className="hidden md:flex mx-auto max-w-[min(96vw,112rem)] flex-wrap items-start justify-between gap-3">
         {/* Top-Left: LED 5-Digit Song Code + Now Playing */}
         <div className="flex items-center gap-3 min-w-0 max-w-[38%] lg:max-w-[42%] pointer-events-auto">
           {(!activeTrack || hasDisplayableSongCode(activeTrack.songCode)) && (
@@ -192,7 +200,7 @@ export function VideokeTopOsd({
               type="button"
               onClick={onOpenQueue}
               aria-label={`Reserved queue (${upcomingItems.length} upcoming)`}
-              className="flex flex-col items-end text-right rounded-lg border border-seam/70 bg-chrome/75 px-3 py-1.5 kf-control kf-hover-deck max-w-xl xl:max-w-2xl min-w-0"
+              className="flex flex-col items-end text-right rounded-lg border border-seam/70 bg-chrome/75 px-3 py-1.5 kf-control kf-hover-deck max-w-xl xl:max-w-2xl 2xl:max-w-4xl min-w-0"
             >
               <div className="flex flex-wrap items-center justify-end gap-1.5 max-w-full">
                 <span className="text-xs text-accent font-medium shrink-0">

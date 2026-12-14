@@ -20,6 +20,7 @@ describe('LandingPage', () => {
 
     render(<LandingPage />);
 
+    expect(screen.getAllByAltText('EzOke').length).toBeGreaterThanOrEqual(2);
     expect(
       screen.getByRole('heading', {
         name: /your tv runs the videoke stage\. every phone is the songbook\./i,

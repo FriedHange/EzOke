@@ -597,7 +597,10 @@ export function SoloSongbookDrawer({
               />
             ) : (
               <div className="flex flex-col gap-3">
-                <ul aria-label="Offline songbook list" className="flex flex-col gap-2.5">
+                <ul
+                  aria-label="Offline songbook list"
+                  className="grid grid-cols-1 2xl:grid-cols-2 gap-2.5"
+                >
                   {visibleTracks.map((track) => {
                     const youtubeUrl = getTrackYouTubeUrl(track);
                     const isEditing = editingTrackId === track.id;
@@ -606,7 +609,12 @@ export function SoloSongbookDrawer({
                     return (
                       <li
                         key={track.id}
-                        className="rounded-xl border border-seam bg-chrome/70 p-3 flex flex-col gap-2.5"
+                        className={[
+                          'rounded-xl border border-seam bg-chrome/70 p-3 flex flex-col gap-2.5',
+                          isEditing ? '2xl:col-span-2' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
                       >
                         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                           <div className="flex items-center gap-3 min-w-0 flex-1">
