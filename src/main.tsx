@@ -28,7 +28,7 @@ const updateSW = registerSW({
   onNeedRefresh() {
     useToastStore.getState().showToast({
       title: 'Update available',
-      description: 'Reload to apply the latest version of KaraokeFlow.',
+      description: 'Reload to apply the latest version of EzOke.',
       variant: 'info',
       durationMs: 0,
       action: {

@@ -304,7 +304,27 @@ function broadcastHostCatalog(): void {
   if (!useSessionStore.getState().isHostActive) {
     return;
   }
-  const tracks = useLibraryStore.getState().getCatalogSummary();
+  const libraryTracks = useLibraryStore.getState().tracks;
+  const fullCatalog = useLibraryStore.getState().getCatalogSummary();
+  const MAX_REALTIME_CATALOG_ITEMS = 300;
+  let tracks = fullCatalog;
+
+  if (fullCatalog.length > MAX_REALTIME_CATALOG_ITEMS) {
+    const priorityIds = new Set(
+      libraryTracks
+        .filter(
+          (track) =>
+            track.catalogOrigin !== 'bundled' || Boolean(track.verifiedAt) || track.isFavorite,
+        )
+        .map((track) => track.id),
+    );
+    const prioritized = fullCatalog.filter((item) => priorityIds.has(item.id));
+    tracks =
+      prioritized.length <= MAX_REALTIME_CATALOG_ITEMS
+        ? prioritized
+        : prioritized.slice(0, MAX_REALTIME_CATALOG_ITEMS);
+  }
+
   void sendHostEnvelope({
     type: 'CATALOG_SYNC',
     payload: { tracks },

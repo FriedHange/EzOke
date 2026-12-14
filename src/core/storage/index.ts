@@ -26,3 +26,16 @@ export {
   buildStarterKarBinary,
   type StarterSongbookEntry,
 } from './starterSongbook';
+export {
+  BUNDLED_CATALOG_BASE_TS,
+  bundledTracksToCatalogSummaries,
+  loadBundledYouTubeCatalog,
+  parseBundledCatalogPayload,
+  resetBundledCatalogCache,
+  type BundledCatalogPayload,
+  type LoadedBundledCatalog,
+} from './bundledCatalog';
+export {
+  SupabaseSongbookRepository,
+  supabaseSongbookRepository,
+} from './SupabaseSongbookRepository';

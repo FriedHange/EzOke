@@ -130,12 +130,14 @@ export async function buildYouTubeTrackFromUrl(
     songCode: '',
     sourceType: mode,
     youtubeVideoId: videoId,
+    youtubeUrl: `https://www.youtube.com/watch?v=${videoId}`,
     title: parsed.title || meta.title,
     artist: parsed.artist || 'Unknown Artist',
     durationMs: 0,
     thumbnailUrl: meta.thumbnailUrl,
     syncOffsetMs: 0,
     isFavorite: false,
+    catalogOrigin: 'user',
     createdAt: Date.now(),
   });
 }

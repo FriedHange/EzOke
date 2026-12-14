@@ -10,6 +10,18 @@ export function isYouTubeSource(sourceType: MediaSourceType): boolean {
   return sourceType === 'youtube-pip' || sourceType === 'youtube-video';
 }
 
+export function getTrackYouTubeUrl(
+  track: Pick<Track, 'youtubeUrl' | 'youtubeVideoId'>,
+): string | undefined {
+  if (track.youtubeUrl?.trim()) {
+    return track.youtubeUrl.trim();
+  }
+  if (track.youtubeVideoId?.trim()) {
+    return `https://www.youtube.com/watch?v=${track.youtubeVideoId.trim()}`;
+  }
+  return undefined;
+}
+
 export function hasDisplayableSongCode(songCode?: string | null): boolean {
   if (!songCode) {
     return false;
@@ -36,6 +48,8 @@ export interface Track {
   durationMs: number;
   thumbnailUrl?: string;
   youtubeVideoId?: string; // Set when isYouTubeSource(sourceType)
+  youtubeUrl?: string; // Canonical YouTube watch link
+  catalogOrigin?: 'starter' | 'bundled' | 'user';
   localFileUri?: string; // Capacitor native URI on Android
   hasBlobInDb?: boolean; // True when stored in IndexedDB mediaBlobs (Web)
   guideVocalBlobKey?: string; // Key for Demucs guide vocal stem in mediaBlobs

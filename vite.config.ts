@@ -15,9 +15,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/*.png', 'impulse-responses/*.wav'],
       manifest: {
-        name: 'KaraokeFlow',
-        short_name: 'KaraokeFlow',
-        description: 'Offline-first karaoke stage with synced lyrics and mixed playback queue',
+        name: 'EzOke',
+        short_name: 'EzOke',
+        description: 'Offline-first videoke stage with synced lyrics and phone songbook',
         theme_color: '#161920',
         background_color: '#0F1115',
         display: 'standalone',
@@ -46,6 +46,13 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,png,svg,woff2,wav}'],
         navigateFallback: 'index.html',
         runtimeCaching: [
+          {
+            urlPattern: /\/data\/songbook-catalog\.json$/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'ezoke-songbook-catalog',
+            },
+          },
           {
             urlPattern: /^https:\/\/(www\.)?googleapis\.com\/youtube\/.*/i,
             handler: 'NetworkOnly',

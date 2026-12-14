@@ -209,7 +209,7 @@ function QrScannerModalContent({
           return;
         }
       }
-      setPasteError('No valid KaraokeFlow Room QR code was found in that image.');
+      setPasteError('No valid EzOke Room QR code was found in that image.');
     } catch {
       setPasteError('Could not read QR code from the selected image.');
     }

@@ -24,6 +24,10 @@ import {
   loadSavedNicknameCookie,
 } from '@/core/platform/sessionCookies';
 import { parseRoomJoinCredentials, type ParsedRoomCredentials } from '@/core/sync/qrJoinParser';
+import {
+  bundledTracksToCatalogSummaries,
+  loadBundledYouTubeCatalog,
+} from '@/core/storage/bundledCatalog';
 import type { SyncTransportMode } from '@/core/sync/SessionSyncAdapter';
 import { formatTimeMs } from '@/features/player/timeFormat';
 import { QueueDrawer } from '@/features/queue/QueueDrawer';
@@ -117,6 +121,14 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<ClientTab>('songbook');
   const [catalogQuery, setCatalogQuery] = useState('');
+  const [prevCatalogQuery, setPrevCatalogQuery] = useState('');
+  const [visibleCatalogCount, setVisibleCatalogCount] = useState(60);
+  const [bundledCatalog, setBundledCatalog] = useState<TrackSummary[]>([]);
+
+  if (catalogQuery !== prevCatalogQuery) {
+    setPrevCatalogQuery(catalogQuery);
+    setVisibleCatalogCount(60);
+  }
 
   const autoJoinedRef = useRef(false);
 
@@ -160,16 +172,53 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
     joinMode,
   ]);
 
+  useEffect(() => {
+    if (clientStatus !== 'approved' || import.meta.env.MODE === 'test') {
+      return;
+    }
+    let cancelled = false;
+    void loadBundledYouTubeCatalog().then((loaded) => {
+      if (!cancelled && loaded && loaded.tracks.length > 0) {
+        setBundledCatalog(bundledTracksToCatalogSummaries(loaded.tracks));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [clientStatus]);
+
+  const mergedCatalog = useMemo(() => {
+    if (bundledCatalog.length === 0) {
+      return remoteCatalog;
+    }
+    const merged: TrackSummary[] = [...remoteCatalog];
+    const seenIds = new Set(remoteCatalog.map((item) => item.id));
+    const seenCodes = new Set(remoteCatalog.map((item) => item.songCode));
+    for (const item of bundledCatalog) {
+      if (seenIds.has(item.id) || seenCodes.has(item.songCode)) {
+        continue;
+      }
+      merged.push(item);
+    }
+    return merged;
+  }, [remoteCatalog, bundledCatalog]);
+
   const filteredCatalog = useMemo(() => {
     const trimmed = catalogQuery.trim().toLowerCase();
     if (!trimmed) {
-      return remoteCatalog;
+      return mergedCatalog;
     }
-    return remoteCatalog.filter((item) => {
-      const haystack = `${item.songCode} ${item.title} ${item.artist}`.toLowerCase();
+    return mergedCatalog.filter((item) => {
+      const haystack =
+        `${item.songCode} ${item.title} ${item.artist} ${item.youtubeVideoId ?? ''}`.toLowerCase();
       return haystack.includes(trimmed);
     });
-  }, [remoteCatalog, catalogQuery]);
+  }, [mergedCatalog, catalogQuery]);
+
+  const visibleCatalog = useMemo(
+    () => filteredCatalog.slice(0, visibleCatalogCount),
+    [filteredCatalog, visibleCatalogCount],
+  );
 
   const applyScannedCredentials = (creds: ParsedRoomCredentials, autoJoin = true) => {
     setRoomInput(creds.roomId);
@@ -259,7 +308,7 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
               <Mic2 className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <p className="text-base font-semibold text-ink truncate">KaraokeFlow</p>
+              <p className="text-base font-semibold text-ink truncate">EzOke</p>
               <p className="text-xs text-muted truncate">Mobile Songbook & Remote</p>
             </div>
           </div>
@@ -568,7 +617,7 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
               )}
             </div>
 
-            {remoteCatalog.length === 0 ? (
+            {mergedCatalog.length === 0 ? (
               <EmptyState
                 icon={<BookOpen className="h-6 w-6" />}
                 title="Host songbook is empty"
@@ -599,58 +648,73 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
                 }
               />
             ) : (
-              <ul aria-label="Host songbook" className="flex flex-col gap-2.5">
-                {filteredCatalog.map((track) => (
-                  <li
-                    key={track.id}
-                    className="rounded-xl border border-seam bg-deck p-3.5 flex flex-col gap-2.5"
-                  >
-                    <div className="flex items-start justify-between gap-2 min-w-0">
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        {hasDisplayableSongCode(track.songCode) && (
-                          <span className="kf-led-code px-2 py-1 text-xs shrink-0">
-                            {track.songCode}
-                          </span>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold text-ink truncate">{track.title}</p>
-                          <p className="text-xs text-muted truncate">{track.artist}</p>
+              <div className="flex flex-col gap-3">
+                <p className="text-xs text-muted kf-tabular">
+                  Showing {visibleCatalog.length} of {filteredCatalog.length} songs
+                </p>
+                <ul aria-label="Host songbook" className="flex flex-col gap-2.5">
+                  {visibleCatalog.map((track) => (
+                    <li
+                      key={track.id}
+                      className="rounded-xl border border-seam bg-deck p-3.5 flex flex-col gap-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2 min-w-0">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          {hasDisplayableSongCode(track.songCode) && (
+                            <span className="kf-led-code px-2 py-1 text-xs shrink-0">
+                              {track.songCode}
+                            </span>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-semibold text-ink truncate">{track.title}</p>
+                            <p className="text-xs text-muted truncate">{track.artist}</p>
+                          </div>
+                        </div>
+                        <CatalogSourceBadge sourceType={track.sourceType} />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="kf-tabular text-xs text-muted">
+                          {track.durationMs > 0 ? formatTimeMs(track.durationMs) : '--:--'}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {clientRole === 'cohost' && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => void handleReserve(track, 'first')}
+                              className="min-h-12 px-3"
+                              aria-label={`First reserve ${track.title}`}
+                            >
+                              1st
+                            </Button>
+                          )}
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => void handleReserve(track, 'normal')}
+                            leftIcon={<ListPlus className="h-4 w-4" aria-hidden="true" />}
+                            className="min-h-12 px-4"
+                            aria-label={`Reserve ${track.title}`}
+                          >
+                            Reserve
+                          </Button>
                         </div>
                       </div>
-                      <CatalogSourceBadge sourceType={track.sourceType} />
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="kf-tabular text-xs text-muted">
-                        {track.durationMs > 0 ? formatTimeMs(track.durationMs) : '--:--'}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        {clientRole === 'cohost' && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => void handleReserve(track, 'first')}
-                            className="min-h-12 px-3"
-                            aria-label={`First reserve ${track.title}`}
-                          >
-                            1st
-                          </Button>
-                        )}
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          onClick={() => void handleReserve(track, 'normal')}
-                          leftIcon={<ListPlus className="h-4 w-4" aria-hidden="true" />}
-                          className="min-h-12 px-4"
-                          aria-label={`Reserve ${track.title}`}
-                        >
-                          Reserve
-                        </Button>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+                    </li>
+                  ))}
+                </ul>
+                {filteredCatalog.length > visibleCatalog.length && (
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    onClick={() => setVisibleCatalogCount((prev) => prev + 60)}
+                    className="min-h-12 w-full"
+                  >
+                    Load more songs ({filteredCatalog.length - visibleCatalog.length} remaining)
+                  </Button>
+                )}
+              </div>
             )}
           </div>
         )}

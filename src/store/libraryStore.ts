@@ -4,16 +4,20 @@ import { parseMidiKaraoke } from '@/core/adapters/MidiKaraokeAdapter';
 import { playbackController } from '@/core/adapters/PlaybackController';
 import { parseLrc } from '@/core/lyrics/lrcParser';
 import { storageRepository } from '@/core/storage/StorageRepository';
+import { loadBundledYouTubeCatalog } from '@/core/storage/bundledCatalog';
+import { supabaseSongbookRepository } from '@/core/storage/SupabaseSongbookRepository';
 import { extractTrackMetadata, stripFileExtension } from '@/core/storage/metadataExtractor';
 import { createStarterSongbookEntries } from '@/core/storage/starterSongbook';
+import { extractYouTubeVideoId } from '@/core/youtube/youtubeUrl';
 import {
   registerTrackCompletionHook,
   usePlayerStore,
   type TrackCompletionPayload,
 } from '@/store/playerStore';
 import type { LyricsDocument } from '@/types/lyrics';
+import { createAppError, err, ok, type AppError, type Result } from '@/types/result';
 import type { TrackSummary } from '@/types/sync';
-import type { Track } from '@/types/track';
+import { getTrackYouTubeUrl, type Track } from '@/types/track';
 
 export type LibraryFilter = 'all' | 'favorites' | 'audio' | 'video';
 
@@ -34,6 +38,23 @@ export interface ImportFilesResult {
   errors: ImportFileError[];
 }
 
+export interface AddYouTubeSongInput {
+  youtubeInput: string;
+  title: string;
+  artist: string;
+  songCode?: string;
+  durationMs?: number;
+  sourceType?: 'youtube-pip' | 'youtube-video';
+}
+
+export interface UpdateSongDetailsInput {
+  title: string;
+  artist: string;
+  youtubeInput?: string;
+  songCode?: string;
+  syncOffsetMs?: number;
+}
+
 export interface LibraryStoreState {
   tracks: Track[];
   isHydrated: boolean;
@@ -44,8 +65,14 @@ export interface LibraryStoreState {
   errorMessage: string | null;
   importErrors: ImportFileError[];
 
-  hydrate: (options?: { seedStarterIfEmpty?: boolean }) => Promise<void>;
+  hydrate: (options?: { seedStarterIfEmpty?: boolean; seedBundledCatalog?: boolean }) => Promise<void>;
   restoreStarterSongbook: () => Promise<number>;
+  reloadBundledCatalog: () => Promise<number>;
+  addYouTubeSong: (input: AddYouTubeSongInput) => Promise<Result<Track, AppError>>;
+  updateSongDetails: (
+    trackId: string,
+    patch: UpdateSongDetailsInput,
+  ) => Promise<Result<Track, AppError>>;
   importFiles: (files: FileList | File[]) => Promise<ImportFilesResult>;
   saveOnlineTrackToSongbook: (
     track: Track,
@@ -197,6 +224,73 @@ function findMatchingTrackByStem(
 }
 
 const STARTER_SEEDED_SETTING_KEY = 'starterCatalogSeeded';
+const BUNDLED_CATALOG_VERSION_KEY = 'bundledYouTubeCatalogVersion';
+
+function computeNextSongCodeAllocator(existingTracks: readonly Track[]): () => string {
+  const usedCodes = new Set<number>();
+  for (const track of existingTracks) {
+    if (typeof track.songCode === 'string' && /^\d{5,}$/.test(track.songCode)) {
+      usedCodes.add(Number(track.songCode));
+    }
+  }
+  let candidate = 10001;
+  return () => {
+    while (usedCodes.has(candidate)) {
+      candidate += 1;
+    }
+    usedCodes.add(candidate);
+    return String(candidate).padStart(5, '0');
+  };
+}
+
+async function mergeMissingBundledCatalogTracks(
+  existingTracks: Track[],
+  forceMerge: boolean,
+): Promise<{ tracks: Track[]; addedCount: number }> {
+  const loaded = await loadBundledYouTubeCatalog();
+  if (!loaded || loaded.tracks.length === 0) {
+    return { tracks: existingTracks, addedCount: 0 };
+  }
+
+  const savedVersion = await storageRepository.getSetting<string>(BUNDLED_CATALOG_VERSION_KEY);
+  if (!forceMerge && savedVersion === loaded.version && existingTracks.length >= 50) {
+    return { tracks: existingTracks, addedCount: 0 };
+  }
+
+  const existingIds = new Set(existingTracks.map((track) => track.id));
+  const existingVideoIds = new Set(
+    existingTracks.map((track) => track.youtubeVideoId).filter((id): id is string => Boolean(id)),
+  );
+  const existingCodes = new Set(existingTracks.map((track) => track.songCode));
+  const allocateNextCode = computeNextSongCodeAllocator(existingTracks);
+
+  const toInsert: Track[] = [];
+  for (const track of loaded.tracks) {
+    if (existingIds.has(track.id)) {
+      continue;
+    }
+    if (track.youtubeVideoId && existingVideoIds.has(track.youtubeVideoId)) {
+      continue;
+    }
+    const resolvedCode = existingCodes.has(track.songCode)
+      ? allocateNextCode()
+      : track.songCode;
+    existingCodes.add(resolvedCode);
+    existingIds.add(track.id);
+    if (track.youtubeVideoId) {
+      existingVideoIds.add(track.youtubeVideoId);
+    }
+    toInsert.push({ ...track, songCode: resolvedCode });
+  }
+
+  if (toInsert.length > 0) {
+    await storageRepository.bulkPutTracks(toInsert);
+  }
+  await storageRepository.setSetting(BUNDLED_CATALOG_VERSION_KEY, loaded.version);
+
+  const refreshed = toInsert.length > 0 ? await storageRepository.listTracks() : existingTracks;
+  return { tracks: refreshed, addedCount: toInsert.length };
+}
 
 const INITIAL_PROGRESS: ImportProgress = {
   completed: 0,
@@ -216,7 +310,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => ({
 
   hydrate: async (options) => {
     try {
-      const existingTracks = await storageRepository.listTracks();
+      let existingTracks = await storageRepository.listTracks();
       const shouldSeedStarter =
         options?.seedStarterIfEmpty !== false &&
         existingTracks.length === 0 &&
@@ -226,22 +320,209 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => ({
         const starterEntries = createStarterSongbookEntries();
         for (const entry of starterEntries) {
           await storageRepository.saveTrackWithMedia(
-            entry.track,
+            { ...entry.track, catalogOrigin: 'starter' },
             entry.blob,
             entry.mimeType,
             entry.lyrics,
           );
         }
         await storageRepository.setSetting(STARTER_SEEDED_SETTING_KEY, true);
-        const seededTracks = await storageRepository.listTracks();
-        set({ tracks: seededTracks, isHydrated: true, errorMessage: null });
-        return;
+        existingTracks = await storageRepository.listTracks();
+      }
+
+      const shouldSeedBundled =
+        options?.seedBundledCatalog ?? (import.meta.env.MODE !== 'test');
+      if (shouldSeedBundled) {
+        const merged = await mergeMissingBundledCatalogTracks(existingTracks, false);
+        existingTracks = merged.tracks;
       }
 
       set({ tracks: existingTracks, isHydrated: true, errorMessage: null });
+
+      if (shouldSeedBundled && supabaseSongbookRepository.isConfigured()) {
+        void (async () => {
+          const remoteSongs = await supabaseSongbookRepository.listSongs();
+          if (remoteSongs.length === 0) {
+            return;
+          }
+          const currentTracks = await storageRepository.listTracks();
+          const currentById = new Map(currentTracks.map((t) => [t.id, t]));
+          const toPut: Track[] = [];
+          for (const remote of remoteSongs) {
+            const local = currentById.get(remote.id);
+            if (!local) {
+              toPut.push(remote);
+            }
+          }
+          if (toPut.length > 0) {
+            await storageRepository.bulkPutTracks(toPut);
+            const refreshed = await storageRepository.listTracks();
+            set({ tracks: refreshed });
+          }
+        })();
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to load library.';
       set({ isHydrated: true, errorMessage: message });
+    }
+  },
+
+  reloadBundledCatalog: async () => {
+    try {
+      const existingTracks = await storageRepository.listTracks();
+      const { tracks, addedCount } = await mergeMissingBundledCatalogTracks(existingTracks, true);
+      set({ tracks, isHydrated: true, errorMessage: null });
+      return addedCount;
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Failed to reload YouTube catalog.';
+      set({ errorMessage: message });
+      return 0;
+    }
+  },
+
+  addYouTubeSong: async (input) => {
+    const videoId = extractYouTubeVideoId(input.youtubeInput);
+    if (!videoId) {
+      return err(
+        createAppError(
+          'VALIDATION_ERROR',
+          'Enter a valid YouTube watch link, youtu.be link, or 11-character video ID.',
+        ),
+      );
+    }
+
+    const cleanTitle = input.title.trim();
+    const cleanArtist = input.artist.trim();
+    if (!cleanTitle || !cleanArtist) {
+      return err(
+        createAppError('VALIDATION_ERROR', 'Both Song Title and Singer / Author are required.'),
+      );
+    }
+
+    const customCode = input.songCode?.trim();
+    if (customCode && !/^\d{5,}$/.test(customCode)) {
+      return err(
+        createAppError('VALIDATION_ERROR', 'Song Code must be at least 5 digits (e.g. 10011).'),
+      );
+    }
+
+    const existing = get().tracks.find(
+      (item) => item.id === `yt:${videoId}` || item.youtubeVideoId === videoId,
+    );
+    const resolvedCode =
+      customCode ||
+      existing?.songCode ||
+      (await storageRepository.getNextSongCode());
+
+    const track: Track = {
+      ...(existing ?? {}),
+      id: existing?.id ?? `yt:${videoId}`,
+      songCode: resolvedCode,
+      sourceType: input.sourceType ?? existing?.sourceType ?? 'youtube-pip',
+      title: cleanTitle,
+      artist: cleanArtist,
+      durationMs: input.durationMs ?? existing?.durationMs ?? 0,
+      youtubeVideoId: videoId,
+      youtubeUrl: `https://www.youtube.com/watch?v=${videoId}`,
+      thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      syncOffsetMs: existing?.syncOffsetMs ?? 0,
+      isFavorite: existing?.isFavorite ?? false,
+      ...(existing?.verifiedAt !== undefined ? { verifiedAt: existing.verifiedAt } : {}),
+      catalogOrigin: 'user',
+      createdAt: existing ? existing.createdAt : Date.now(),
+    };
+
+    try {
+      await storageRepository.saveTrack(track);
+      const tracks = await storageRepository.listTracks();
+      set({ tracks, isHydrated: true, errorMessage: null });
+      void supabaseSongbookRepository.upsertSong(track);
+      return ok(track);
+    } catch (error) {
+      return err(
+        createAppError(
+          'STORAGE_ERROR',
+          error instanceof Error ? error.message : 'Failed to save song to database.',
+        ),
+      );
+    }
+  },
+
+  updateSongDetails: async (trackId, patchInput) => {
+    const existing =
+      get().tracks.find((item) => item.id === trackId) ??
+      (await storageRepository.getTrack(trackId));
+    if (!existing) {
+      return err(createAppError('NOT_FOUND', 'Songbook entry could not be found.'));
+    }
+
+    const cleanTitle = patchInput.title.trim();
+    const cleanArtist = patchInput.artist.trim();
+    if (!cleanTitle || !cleanArtist) {
+      return err(
+        createAppError('VALIDATION_ERROR', 'Song Title and Singer / Author cannot be empty.'),
+      );
+    }
+
+    const patch: Partial<Track> = {
+      title: cleanTitle,
+      artist: cleanArtist,
+    };
+
+    const rawYoutube = patchInput.youtubeInput?.trim();
+    if (rawYoutube !== undefined && rawYoutube.length > 0) {
+      const videoId = extractYouTubeVideoId(rawYoutube);
+      if (!videoId) {
+        return err(
+          createAppError(
+            'VALIDATION_ERROR',
+            'Enter a valid YouTube link or 11-character video ID.',
+          ),
+        );
+      }
+      patch.youtubeVideoId = videoId;
+      patch.youtubeUrl = `https://www.youtube.com/watch?v=${videoId}`;
+      patch.thumbnailUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+    }
+
+    const rawCode = patchInput.songCode?.trim();
+    if (rawCode) {
+      if (!/^\d{5,}$/.test(rawCode)) {
+        return err(
+          createAppError('VALIDATION_ERROR', 'Song Code must be at least 5 digits.'),
+        );
+      }
+      patch.songCode = rawCode;
+    }
+
+    if (
+      patchInput.syncOffsetMs !== undefined &&
+      Number.isFinite(patchInput.syncOffsetMs)
+    ) {
+      patch.syncOffsetMs = Math.round(patchInput.syncOffsetMs);
+    }
+
+    try {
+      await storageRepository.updateTrack(trackId, patch);
+      const updatedTrack: Track = {
+        ...existing,
+        ...patch,
+        catalogOrigin: existing.catalogOrigin === 'bundled' ? 'user' : existing.catalogOrigin,
+      };
+      set((state) => ({
+        tracks: state.tracks.map((item) => (item.id === trackId ? updatedTrack : item)),
+        errorMessage: null,
+      }));
+      void supabaseSongbookRepository.upsertSong(updatedTrack);
+      return ok(updatedTrack);
+    } catch (error) {
+      return err(
+        createAppError(
+          'STORAGE_ERROR',
+          error instanceof Error ? error.message : 'Failed to update song details.',
+        ),
+      );
     }
   },
 
@@ -592,18 +873,22 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => ({
     const resolvedVerifiedAt =
       options?.verifiedAt ?? existing?.verifiedAt ?? track.verifiedAt;
 
+    const youtubeUrl = getTrackYouTubeUrl(track);
     const savedTrack: Track = {
       ...(existing ?? {}),
       ...track,
       id: existing?.id ?? track.id,
       songCode: existingValidCode,
+      ...(youtubeUrl ? { youtubeUrl } : {}),
       syncOffsetMs: resolvedOffset,
       ...(resolvedVerifiedAt !== undefined ? { verifiedAt: resolvedVerifiedAt } : {}),
       ...(options?.lyricsDoc ? { lyricsId: existing?.id ?? track.id } : {}),
+      catalogOrigin: existing?.catalogOrigin ?? track.catalogOrigin ?? 'user',
       createdAt: existing?.createdAt ?? track.createdAt ?? Date.now(),
     };
 
     await storageRepository.saveTrack(savedTrack);
+    void supabaseSongbookRepository.upsertSong(savedTrack);
     if (options?.lyricsDoc) {
       await storageRepository.saveLyrics({
         ...options.lyricsDoc,
@@ -639,6 +924,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => ({
       };
       await storageRepository.updateTrack(existing.id, patch).catch(() => {});
       const updatedTrack: Track = { ...existing, ...patch };
+      void supabaseSongbookRepository.upsertSong(updatedTrack);
       set((state) => ({
         tracks: state.tracks.map((item) => (item.id === existing.id ? updatedTrack : item)),
       }));
@@ -691,6 +977,10 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => ({
 
     try {
       await storageRepository.updateTrack(trackId, { isFavorite: nextFavorite });
+      const updated = get().tracks.find((item) => item.id === trackId);
+      if (updated) {
+        void supabaseSongbookRepository.upsertSong(updated);
+      }
     } catch (error) {
       set((state) => ({
         tracks: state.tracks.map((item) =>
@@ -704,6 +994,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => ({
   deleteTrack: async (trackId) => {
     try {
       await storageRepository.deleteTrack(trackId);
+      void supabaseSongbookRepository.deleteSong(trackId);
       playbackController.unregisterLocalBlob(trackId);
 
       if (usePlayerStore.getState().activeTrack?.id === trackId) {

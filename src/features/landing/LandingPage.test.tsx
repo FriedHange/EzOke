@@ -77,6 +77,9 @@ describe('LandingPage', () => {
     await user.click(screen.getByRole('button', { name: /^playing$/i }));
     expect(screen.getByRole('button', { name: /^paused$/i })).toBeInTheDocument();
 
+    const carouselTrack = screen.getByTestId('landing-songbook-carousel-track');
+    expect(carouselTrack).toHaveClass('kf-lp-carousel-track');
+
     const myWayBtn = screen.getByRole('button', { name: /10003\s+my way/i });
     await user.click(myWayBtn);
 

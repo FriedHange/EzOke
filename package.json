@@ -13,6 +13,8 @@
     "test": "vitest",
     "test:e2e": "playwright test",
     "relay": "node server/relay.ts",
+    "catalog:fetch": "node scripts/fetch-youtube-songbook.mjs",
+    "catalog:seed-supabase": "node scripts/seed-supabase-songbook.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

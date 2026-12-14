@@ -1,5 +1,5 @@
 import type { LyricsDocument } from '@/types/lyrics';
-import type { Track } from '@/types/track';
+import { getTrackYouTubeUrl, type Track } from '@/types/track';
 import {
   db,
   type KaraokeFlowDB,
@@ -20,6 +20,7 @@ export interface StorageStats {
 export interface StorageRepository {
   listTracks(): Promise<Track[]>;
   saveTrack(track: Track): Promise<void>;
+  bulkPutTracks(tracks: Track[]): Promise<void>;
   saveTrackWithMedia(
     track: Track,
     blob: Blob,
@@ -89,7 +90,25 @@ export class DexieStorageRepository implements StorageRepository {
 
   async saveTrack(track: Track): Promise<void> {
     const songCode = track.songCode?.trim() ? track.songCode : await this.getNextSongCode();
-    await this.database.tracks.put({ ...track, songCode });
+    const youtubeUrl = getTrackYouTubeUrl(track);
+    await this.database.tracks.put({
+      ...track,
+      songCode,
+      ...(youtubeUrl ? { youtubeUrl } : {}),
+    });
+  }
+
+  async bulkPutTracks(tracks: Track[]): Promise<void> {
+    if (tracks.length === 0) {
+      return;
+    }
+    const normalized = tracks.map((track) => {
+      const youtubeUrl = getTrackYouTubeUrl(track);
+      return youtubeUrl ? { ...track, youtubeUrl } : track;
+    });
+    await this.database.transaction('rw', this.database.tracks, async () => {
+      await this.database.tracks.bulkPut(normalized);
+    });
   }
 
   async saveTrackWithMedia(

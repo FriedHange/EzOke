@@ -384,43 +384,62 @@ export function LandingPage() {
             </div>
           </section>
 
-          {/* INTERACTIVE SONGBOOK STRIP */}
+          {/* INTERACTIVE SONGBOOK STRIP (Moving Marquee Carousel) */}
           <div className="border-y border-seam bg-chrome/65 px-4 py-3" aria-label="Sample songbook codes">
-            <div className="max-w-7xl mx-auto flex items-center gap-3 overflow-x-auto kf-lp-song-strip font-mono text-xs sm:text-sm text-muted">
-              {LANDING_DEMO_SONGS.map((song, index) => {
-                const active = selectedSongIndex === index;
-                return (
-                  <button
-                    key={song.code}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => handleSelectSampleSong(index)}
+            <div className="max-w-7xl mx-auto relative overflow-hidden kf-lp-carousel-viewport font-mono text-xs sm:text-sm text-muted">
+              <div
+                data-testid="landing-songbook-carousel-track"
+                className="flex items-center w-max kf-lp-carousel-track"
+              >
+                {[false, true].map((isClone) => (
+                  <div
+                    key={isClone ? 'clone' : 'primary'}
+                    aria-hidden={isClone ? true : undefined}
                     className={
-                      active
-                        ? 'snap-start shrink-0 min-h-11 inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-accent/65 bg-amber-tint/40 text-ink whitespace-nowrap kf-control kf-pressable'
-                        : 'snap-start shrink-0 min-h-11 inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-chrome border border-seam text-muted whitespace-nowrap kf-control kf-pressable kf-hover-deck'
+                      isClone
+                        ? 'flex items-center gap-3 shrink-0 pr-3 kf-lp-carousel-clone'
+                        : 'flex items-center gap-3 shrink-0 pr-3'
                     }
                   >
-                    <span className="font-bold kf-tabular text-accent-hover">{song.code}</span>{' '}
-                    <span>{song.chipLabel}</span>
-                  </button>
-                );
-              })}
+                    {LANDING_DEMO_SONGS.map((song, index) => {
+                      const active = selectedSongIndex === index;
+                      return (
+                        <button
+                          key={`${isClone ? 'clone' : 'main'}-${song.code}`}
+                          type="button"
+                          tabIndex={isClone ? -1 : undefined}
+                          aria-pressed={active}
+                          onClick={() => handleSelectSampleSong(index)}
+                          className={
+                            active
+                              ? 'shrink-0 min-h-11 inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-accent/65 bg-amber-tint/40 text-ink whitespace-nowrap kf-control kf-pressable'
+                              : 'shrink-0 min-h-11 inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-chrome border border-seam text-muted whitespace-nowrap kf-control kf-pressable kf-hover-deck'
+                          }
+                        >
+                          <span className="font-bold kf-tabular text-accent-hover">{song.code}</span>{' '}
+                          <span>{song.chipLabel}</span>
+                        </button>
+                      );
+                    })}
 
-              {FEATURE_HIGHLIGHT_CHIPS.map((item) => {
-                const codeColor = item.tone === 'sky' ? 'text-sky' : 'text-rose-400';
-                return (
-                  <button
-                    key={item.code}
-                    type="button"
-                    onClick={handleSelectLibraryHighlight}
-                    className="snap-start shrink-0 min-h-11 inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-chrome border border-seam text-muted whitespace-nowrap kf-control kf-pressable kf-hover-deck"
-                  >
-                    <span className={`font-bold kf-tabular ${codeColor}`}>{item.code}</span>{' '}
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
+                    {FEATURE_HIGHLIGHT_CHIPS.map((item) => {
+                      const codeColor = item.tone === 'sky' ? 'text-sky' : 'text-rose-400';
+                      return (
+                        <button
+                          key={`${isClone ? 'clone' : 'main'}-${item.code}`}
+                          type="button"
+                          tabIndex={isClone ? -1 : undefined}
+                          onClick={handleSelectLibraryHighlight}
+                          className="shrink-0 min-h-11 inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-chrome border border-seam text-muted whitespace-nowrap kf-control kf-pressable kf-hover-deck"
+                        >
+                          <span className={`font-bold kf-tabular ${codeColor}`}>{item.code}</span>{' '}
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
