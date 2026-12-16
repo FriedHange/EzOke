@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Skeleton, ToastContainer } from '../components';
 import { registerAndroidBackHandler } from '../core/platform/androidBackButton';
+import { registerPlaybackLifecycleGuards } from '../core/platform/playbackLifecycle';
 import {
   getCurrentAppRoute,
   navigateTo,
@@ -49,10 +50,29 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    return registerPlaybackLifecycleGuards({
+      onHardStop: () => {
+        usePlayerStore.getState().reset();
+      },
+      onBackgroundPause: () => {
+        const state = usePlayerStore.getState();
+        if (state.status === 'playing' || state.introCountdown !== null) {
+          state.pause();
+        }
+      },
+    });
+  }, []);
+
+  useEffect(() => {
     void useSettingsStore.getState().hydrate();
     if (route.mode === 'host') {
       void useLibraryStore.getState().hydrate();
       void useSessionStore.getState().restoreHostSessionIfSaved();
+      return;
+    }
+    const playerState = usePlayerStore.getState();
+    if (playerState.activeTrack !== null || playerState.status !== 'idle') {
+      playerState.reset();
     }
   }, [route.mode]);
 

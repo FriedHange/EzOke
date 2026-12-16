@@ -171,6 +171,15 @@ export function StageView() {
   }, [hydrateTheme, hydrateLibrary]);
 
   useEffect(() => {
+    return () => {
+      const state = usePlayerStore.getState();
+      if (state.activeTrack !== null || state.status !== 'idle') {
+        state.reset();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     return subscribeNetworkStatus(setIsOnline);
   }, []);
 

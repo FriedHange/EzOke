@@ -956,8 +956,7 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
     clearIntroCountdownTimer();
     completionTracker.onReset();
     const previousTrack = get().activeTrack;
-    playbackController.pause();
-    playbackController.seekTo(0);
+    playbackController.unload();
     if (previousTrack && !previousTrack.hasBlobInDb) {
       playbackController.unregisterLocalBlob(previousTrack.id);
     }

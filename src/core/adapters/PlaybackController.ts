@@ -244,16 +244,30 @@ export class PlaybackController {
 
   pause(): void {
     this.activeAdapter?.pause();
+    this.audioPipeline.suspend();
     void this.wakeLock.release();
   }
 
   unload(): void {
-    if (this.activeAdapter?.stop) {
-      this.activeAdapter.stop();
-    } else {
-      this.activeAdapter?.pause();
-      this.activeAdapter?.seekTo(0);
+    this.loadSequence++;
+    const current = this.activeAdapter;
+    this.clearAdapterSubscriptions();
+    this.activeAdapter = null;
+
+    if (current) {
+      if (typeof current.stop === 'function') {
+        current.stop();
+      } else {
+        current.pause();
+        current.seekTo(0);
+      }
     }
+
+    this.localAdapter.stop();
+    this.remoteAudioAdapter.stop();
+    this.midiAdapter.stop();
+    this.youtubeAdapter?.stop();
+
     void this.wakeLock.release();
     this.audioPipeline.detach();
   }

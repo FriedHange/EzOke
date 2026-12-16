@@ -103,6 +103,7 @@ export class YouTubeMediaAdapter implements MediaSourceAdapter {
     }
 
     if (!container) {
+      this.pause();
       return;
     }
 
@@ -167,17 +168,28 @@ export class YouTubeMediaAdapter implements MediaSourceAdapter {
   }
 
   stop(): void {
+    this.loadGeneration++;
     this.isPlaying = false;
     this.currentTrack = null;
-    this.resetClockAnchor(0);
-    if (!this.player || !this.isPlayerReady) {
-      return;
+    if (this.containerReadyResolve) {
+      const resolve = this.containerReadyResolve;
+      this.containerReadyResolve = null;
+      this.containerReadyPromise = null;
+      resolve(null);
     }
-    if (typeof this.player.stopVideo === 'function') {
-      this.player.stopVideo();
-    } else {
-      this.player.pauseVideo();
+    this.initialLoadReject = null;
+    if (this.player && this.isPlayerReady) {
+      try {
+        if (typeof this.player.stopVideo === 'function') {
+          this.player.stopVideo();
+        } else {
+          this.player.pauseVideo();
+        }
+      } catch {
+        // Ignore player stop errors if iframe was detached.
+      }
     }
+    this.teardownPlayer();
   }
 
   seekTo(ms: number): void {

@@ -104,6 +104,11 @@ export class RemoteAudioAdapter implements MediaSourceAdapter {
     this.audioElement?.pause();
   }
 
+  stop(): void {
+    this.loadGeneration++;
+    this.cleanupElement();
+  }
+
   seekTo(ms: number): void {
     if (!this.audioElement) {
       return;

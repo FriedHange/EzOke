@@ -144,6 +144,16 @@ export class AudioPipeline {
     }
   }
 
+  suspend(): void {
+    if (
+      this.context &&
+      this.context.state === 'running' &&
+      typeof this.context.suspend === 'function'
+    ) {
+      void this.context.suspend().catch(() => {});
+    }
+  }
+
   detach(): void {
     if (this.activeSourceNode) {
       try {
@@ -158,6 +168,8 @@ export class AudioPipeline {
     if (this.micMixer?.isEnabled()) {
       void this.micMixer.setEnabled(false);
     }
+
+    this.suspend();
   }
 
   getFrequencyData(target: Uint8Array<ArrayBuffer>): boolean {

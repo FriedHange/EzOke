@@ -530,6 +530,9 @@ export class MidiKaraokeAdapter implements MediaSourceAdapter {
     }
 
     this.ensureAudioContext();
+    if (this.masterGain) {
+      this.masterGain.gain.value = this.volume;
+    }
     if (this.audioCtx && this.audioCtx.state === 'suspended') {
       await this.audioCtx.resume().catch(() => {});
     }
@@ -550,6 +553,30 @@ export class MidiKaraokeAdapter implements MediaSourceAdapter {
     this.advanceClock();
     this.isPlaying = false;
     this.stopScheduler();
+    if (
+      this.audioCtx &&
+      this.audioCtx.state === 'running' &&
+      typeof this.audioCtx.suspend === 'function'
+    ) {
+      void this.audioCtx.suspend().catch(() => {});
+    }
+  }
+
+  stop(): void {
+    this.stopScheduler();
+    this.isPlaying = false;
+    this.songPositionMs = 0;
+    this.nextNoteIndex = 0;
+    if (this.masterGain) {
+      this.masterGain.gain.value = 0;
+    }
+    if (
+      this.audioCtx &&
+      this.audioCtx.state === 'running' &&
+      typeof this.audioCtx.suspend === 'function'
+    ) {
+      void this.audioCtx.suspend().catch(() => {});
+    }
   }
 
   seekTo(ms: number): void {

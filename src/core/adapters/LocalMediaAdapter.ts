@@ -175,6 +175,11 @@ export class LocalMediaAdapter implements MediaSourceAdapter {
     this.guideVocalElement?.pause();
   }
 
+  stop(): void {
+    this.loadGeneration++;
+    this.cleanupMediaElement();
+  }
+
   seekTo(ms: number): void {
     if (!this.mediaElement) {
       return;
