@@ -1,6 +1,32 @@
-# KaraokeFlow — Filipino Videoke Stage & Mobile Songbook
+<p align="center">
+  <img src="./public/logos/ezoke-logo-wide.png" alt="EZ Oke — Custom Karaoke" width="520" />
+</p>
 
-KaraokeFlow is an offline-first videoke web app (PWA on Vercel) and Android app (Capacitor) built around a full-bleed customizable TV stage and a mobile phone songbook remote.
+<h1 align="center">EzOke — Filipino Videoke, Reimagined</h1>
+
+<p align="center">
+  <strong>Your TV runs the videoke stage. Every phone is the songbook.</strong><br />
+  An offline-first karaoke PWA and Android app for home videoke nights.
+</p>
+
+EzOke pairs a customizable, full-screen TV stage with a phone-based songbook and remote. The project is named KaraokeFlow internally (including its Android application ID); the app's user-facing brand is EzOke.
+
+## Why EzOke
+
+| Experience | What it includes |
+| :--- | :--- |
+| **Big-screen stage** | Custom backgrounds, lyric themes, video loops, YouTube PiP, OSD, queue display, and end-of-song scores |
+| **Phone songbook** | Search, browse, reserve, rate, and control songs without playing audio on the guest phone |
+| **Offline library** | Local MP3, MP4, M4A, WAV, WebM, MIDI, KAR, and dual-stem tracks stored for offline use |
+| **Smart audio fallback** | Local tracks, non-YouTube audio, YouTube instrumental PiP, then burned-in YouTube karaoke |
+| **Word-level lyrics** | Better Lyrics TTML, Unison timing, LRCLIB, local LRC/ELRC files, and cached offline lyrics |
+| **Room controls** | QR/PIN joining, approval lobby, room lock, kick/ban, co-host roles, cooldowns, and guest limits |
+
+<p align="center">
+  <img src="./public/logos/ezoke-icon.png" alt="EzOke app icon" width="96" />
+  &nbsp;&nbsp;
+  <img src="./public/logos/ezoke-monogram.png" alt="EzOke monogram" width="96" />
+</p>
 
 ## Operating Modes
 
@@ -16,6 +42,8 @@ Custom backgrounds, lyric fonts, sweep colors, and outlines work whenever audio 
 2. **Tier 2 — Non-YouTube Online Audio + LRCLIB**: Searches CORS-enabled non-YouTube backing audio providers (`InternetArchiveProvider` and optional `SelfHostedCatalogProvider` via `VITE_SELF_HOSTED_CATALOG_URL`) paired with LRCLIB synced lyrics (`Custom Theme Ready`).
 3. **Tier 3 — YouTube Instrumental + LRCLIB (PiP Theme Mode)**: Fallback when Tiers 1–2 miss. Plays `"<query> instrumental"` in a ToS-compliant corner PiP frame (`>= 220x200px`) while your custom stage background and styled lyrics stay on screen.
 4. **Tier 4 — YouTube Burned-In Karaoke Video**: Explicit last-resort fallback (`youtube-video`). Renders fullscreen video and automatically hides the custom lyrics overlay so it does not collide with burned-in text.
+
+Synced lyrics resolve separately: IndexedDB cache and paired local `.lrc` files are tried first, followed by word-timed Better Lyrics TTML, video-specific Unison timing, LRCLIB exact and fuzzy matches, then the optional lyrics proxy. Retrieved lyrics are cached for offline playback.
 
 ## Online-First Sync & Session Security
 
@@ -50,6 +78,9 @@ cp .env.example .env
 | `VITE_SELF_HOSTED_CATALOG_URL` | Optional JSON index URL for a LAN/NAS `-1` audio + LRC catalog |
 | `VITE_YOUTUBE_API_KEY` | YouTube Data API v3 key for Tier 3/4 fallback search |
 | `VITE_LRCLIB_BASE_URL` | LRCLIB API base URL (defaults to `https://lrclib.net/api`) |
+| `VITE_BETTER_LYRICS_BASE_URL` | Optional Better Lyrics API base URL for word/syllable-timed lyrics |
+| `VITE_BETTER_LYRICS_API_KEY` | Optional API key for the keyed Better Lyrics endpoint |
+| `VITE_UNISON_BASE_URL` | Optional Unison API base URL for YouTube video-specific timing |
 | `VITE_LYRICS_PROXY_URL` | Optional Cloudflare Worker URL from `proxy/` for fallback lyrics providers |
 
 ## Development & Verification
@@ -112,3 +143,4 @@ To create a signed release build:
 - `server/` — Offline LAN WebSocket relay (`server/relay.ts`).
 - `stem-worker/` — Optional local Demucs stem-separation companion (`stem-worker/README.md`).
 - `proxy/` — Optional Cloudflare Worker lyrics proxy (`proxy/README.md`).
+- `public/logos/` — EzOke brand assets: wide wordmark, app icon, and monogram.
