@@ -1,81 +1,134 @@
-# KaraokeFlow — Filipino Videoke Stage & Mobile Songbook
+<div align="center">
+  <img src="public/logos/ezoke-logo-wide.png" alt="EzOke logo" width="280" />
 
-KaraokeFlow is an offline-first videoke web app (PWA on Vercel) and Android app (Capacitor) built around a full-bleed customizable TV stage and a mobile phone songbook remote.
+  <p>
+    An offline-first videoke web app (PWA) and Android app (Capacitor) that turns a TV or laptop into the stage and any guest phone into the songbook remote.
+  </p>
 
-## Operating Modes
+  <p>
+    <a href="https://ezoke-c0abd5bxatbdceb7.eastasia-01.azurewebsites.net"><strong>Open Live App</strong></a>
+    ·
+    <a href="#quick-start">Quick Start</a>
+    ·
+    <a href="#how-it-works">How It Works</a>
+    ·
+    <a href="#deployment">Deployment</a>
+    ·
+    <a href="#repository-layout">Architecture</a>
+  </p>
+</div>
 
-- **Host TV Display (`/`, `/host`)**: Full-bleed `100vw x 100dvh` videoke stage with customizable scenic or uploaded backgrounds, styled lyrics, Top Videoke OSD bar (5-digit LED `SONG CODE`, `NOW PLAYING`, `RESERVED` strip, `ROOM` QR pill), an auto-hiding unified bottom dock, and an end-of-song rolling score overlay.
-- **Solo / 1-Device Mode**: Use the built-in **Songbook (`F2`)**, **Remote (`F3`)**, and **Queue (`F4`)** drawers directly on the Host screen with no second device required.
-- **Client Phone Songbook (`/join`, `/remote/:roomId`)**: Guests scan the Host's QR code or enter the 8-character Room ID + 4-digit PIN to browse the Songbook, search online, manage reservations, and use the `0–9` Virtual Remote—with zero audio playback on guest phones.
+---
 
-## 4-Tier Non-YouTube-First Audio & Lyrics Sourcing
+## Overview
 
-Custom backgrounds, lyric fonts, sweep colors, and outlines work whenever audio and lyrics are decoupled. Both local and online search follow a strict 4-tier waterfall:
+Most home karaoke setups either bury lyrics inside low-resolution videos or force guests to pass one laptop around. EzOke separates the stage display from the songbook so guests browse, search, and reserve tracks from their phones while the host screen plays audio, synced lyrics, and reactive visuals.
 
-1. **Tier 1 — Host Local / Offline Library**: Imported `-1` audio/video (`.mp3`, `.mp4`, `.m4a`, `.wav`, `.webm`), **`.kar` / `.mid` Karaoke MIDI** via Web Audio synth (`Key +/-`, `Tempo +/-`, `Guide Melody`, embedded syllable lyrics), and **dual-stem tracks** (`instrumental.mp3` + `*_vocals.mp3` from optional local `stem-worker/` Demucs separation for a live **Guide Vocal Slider `0%–100%`**). Assigned sequential 5-digit `songCode`s (`10001+`).
-2. **Tier 2 — Non-YouTube Online Audio + LRCLIB**: Searches CORS-enabled non-YouTube backing audio providers (`InternetArchiveProvider` and optional `SelfHostedCatalogProvider` via `VITE_SELF_HOSTED_CATALOG_URL`) paired with LRCLIB synced lyrics (`Custom Theme Ready`).
-3. **Tier 3 — YouTube Instrumental + LRCLIB (PiP Theme Mode)**: Fallback when Tiers 1–2 miss. Plays `"<query> instrumental"` in a ToS-compliant corner PiP frame (`>= 220x200px`) while your custom stage background and styled lyrics stay on screen.
-4. **Tier 4 — YouTube Burned-In Karaoke Video**: Explicit last-resort fallback (`youtube-video`). Renders fullscreen video and automatically hides the custom lyrics overlay so it does not collide with burned-in text.
+It ships with **2,210 pre-indexed YouTube karaoke songs** (codes `10011`–`12220`) ready for instant reservation, plus local `.mp3`, `.mp4`, and `.kar`/`.mid` MIDI support for offline parties.
 
-## Online-First Sync & Session Security
+## Key Capabilities
 
-- **Online Default (`SupabaseRealtimeSyncAdapter`)**: Broadcast + Presence over WSS (`karaoke:room:<roomId>`) works natively from static Vercel deployments and Capacitor Android APKs with no custom WebSocket server.
-- **Offline LAN Fallback (`LanWebSocketSyncAdapter` + `server/relay.ts`)**: For local Wi-Fi routers or phone hotspots with no internet, start `npm run relay` (port `8787`) and switch the Host Room modal to **Offline LAN Mode**.
+- **Full-bleed TV Stage (`/`, `/host`)**: Displays lyrics, a 5-digit LED song code, now-playing metadata, an expanded reserved queue strip, an auto-hiding transport dock, and an end-of-song score overlay.
+- **Phone Songbook Remote (`/join`, `/remote/:roomId`)**: Guests join by scanning the host QR code (with built-in camera fallback via `BarcodeDetector` + `jsQR`) or entering the 8-character Room ID and 4-digit PIN. Guest phones stay silent and act solely as remotes.
+- **Solo Mode (One Device)**: Open **Songbook (`F2`)**, **Keypad**, or **Queue (`F4`)** directly on the host screen when you are singing without a second device.
+- **Word and Syllable Lyric Timing**: Pulls synced lyrics from **Better Lyrics (TTML)**, **Unison**, and **LRCLIB** with a live `±60s` sync adjustment (`-2s`, `-500ms`, `-100ms`, `+100ms`, `+500ms`, `+2s`) scoped per song so tweaks never leak into the next track.
+- **Song-Adaptive Stage Visuals**: Scenic presets (including the classic Filipino **Nostalgia** style), uploaded videos/images, or remote backdrop URLs shift color and glow dynamically with each song's tempo and audio energy using GPU-composited transforms.
+- **Start-to-End Auto-Songbook**: Tracks that finish naturally from start to end are verified and added to the songbook automatically; skipped or stopped tracks stay out.
+- **Playback Lifecycle Safety**: Music stops immediately on stop/dequeue, route exit, page reload, `pagehide`, or bfcache restore, and pauses when backgrounded.
+
+## How It Works
+
+### 4-Tier Audio and Lyrics Sourcing
+
+EzOke keeps lyrics styled and customizable whenever audio and lyrics are separate. Local and online searches follow a strict four-tier order:
+
+1. **Tier 1: Host Local & Offline Library**  
+   Imports `-1` audio/video (`.mp3`, `.mp4`, `.m4a`, `.wav`, `.webm`), **`.kar` / `.mid` MIDI karaoke** via Web Audio synthesis (live key shift, tempo control, guide melody, embedded syllable lyrics), and optional dual-stem tracks (`instrumental.mp3` + `*_vocals.mp3`) for a live guide vocal slider (`0%–100%`). Assigned sequential 5-digit codes (`10001+`).
+2. **Tier 2: Non-YouTube Online Audio + Synced Lyrics**  
+   Searches CORS-enabled backing audio from `InternetArchiveProvider` and an optional `SelfHostedCatalogProvider` (`VITE_SELF_HOSTED_CATALOG_URL`), paired with synced lyrics from Better Lyrics, Unison, or LRCLIB.
+3. **Tier 3: YouTube Instrumental + App Lyrics (PiP Mode)**  
+   Plays the audio in a corner picture-in-picture frame while the app displays custom styled lyrics and reactive backgrounds on stage.
+4. **Tier 4: YouTube Video Fallback**  
+   When synced lyrics are unavailable, switches to fullscreen YouTube video and hides the custom lyrics layer so text never overlaps.
+
+### Sync Modes and Room Security
+
+- **Online Sync (`SupabaseRealtimeSyncAdapter`)**: Broadcast + Presence over WSS (`karaoke:room:<roomId>`) with automatic retry on timeout so static web deployments and Android APKs work together over any network.
+- **Offline LAN Fallback (`LanWebSocketSyncAdapter`)**: Run `npm run relay` (port `8787`) and switch the Host Room modal to **Offline LAN Mode** for Wi-Fi routers or hotspots without internet.
 - **5-Layer Session Security (`SessionSecurityManager`)**:
-  1. Cryptographic 8-character Room ID + 128-bit QR `joinSecret` + 4-digit manual `joinPin` (with 5-attempt / 60s brute-force lockout).
+  1. Cryptographic 8-character Room ID, 128-bit QR `joinSecret`, and 4-digit `joinPin` with 5-attempt / 60s lockout.
   2. One-tap Room Lock (`isRoomLocked`).
   3. Optional Host Approval Lobby (`requireHostApproval`).
-  4. Kick & Ban (`bannedClientIds`) + Guest vs. Co-Host roles (`sessionToken` per client).
-  5. Per-guest active queue limits (`1–10`, default `3`), reservation cooldown (`reserveCooldownSec`, default `5s`), duplicate track guard, and one-tap PIN/QR rotation.
+  4. Kick/Ban (`bannedClientIds`) plus Guest and Co-Host permission roles.
+  5. Per-guest active queue limits (`1–10`, default `3`), reservation cooldown (`5s` default), duplicate track guard, and one-tap PIN/QR rotation.
 
-## Prerequisites & Environment Setup
+## Quick Start
+
+### Prerequisites
 
 - **Node.js 20+** and **npm 10+**
-- Optional for YouTube fallback search: a **YouTube Data API v3** key
-- Optional for online Host–Phone sync: a free **Supabase** project URL + anon key
-- Optional for local stem separation: Python 3.10+ and `ffmpeg` (`stem-worker/README.md`)
-- Optional for Android APK/AAB builds: **Android Studio** (Android SDK + JDK 17+)
+- Optional: **Supabase** project (for online Host-to-Phone sync)
+- Optional: **YouTube Data API v3** key (for live Tier 3/4 online search beyond the 2,210 bundled songs)
+- Optional: **Python 3.10+** and `ffmpeg` (for `stem-worker/` local stem separation)
+- Optional: **Android Studio** with JDK 17+ (for Capacitor Android APK/AAB builds)
 
-Copy `.env.example` to `.env`:
+### Install and Run
 
 ```bash
+git clone https://github.com/FriedHange/EzOke.git
+cd EzOke
 cp .env.example .env
+npm install
+npm run dev
 ```
+
+### Environment Variables
 
 | Variable | Purpose |
 | :--- | :--- |
-| `VITE_SUPABASE_URL` | Supabase project URL for online-first Host–Client Realtime sync |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable public key (`VITE_SUPABASE_ANON_KEY` also supported as legacy fallback) |
-| `VITE_PUBLIC_APP_URL` | Public HTTPS app URL (e.g., `https://your-app.vercel.app`) for QR links generated by Android APK hosts |
-| `VITE_SELF_HOSTED_CATALOG_URL` | Optional JSON index URL for a LAN/NAS `-1` audio + LRC catalog |
-| `VITE_YOUTUBE_API_KEY` | YouTube Data API v3 key for Tier 3/4 fallback search |
-| `VITE_LRCLIB_BASE_URL` | LRCLIB API base URL (defaults to `https://lrclib.net/api`) |
-| `VITE_LYRICS_PROXY_URL` | Optional Cloudflare Worker URL from `proxy/` for fallback lyrics providers |
+| `VITE_SUPABASE_URL` | Supabase project URL for online Host–Phone Realtime sync |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase public publishable key (`VITE_SUPABASE_ANON_KEY` also supported) |
+| `VITE_PUBLIC_APP_URL` | Public HTTPS URL used inside QR join links (recommended for Android APK hosts) |
+| `VITE_YOUTUBE_API_KEY` | YouTube Data API v3 key for live online search |
+| `VITE_BETTER_LYRICS_BASE_URL` | Better Lyrics TTML API base URL (defaults to `https://lyrics-api.boidu.dev`) |
+| `VITE_BETTER_LYRICS_API_KEY` | Optional API key for Better Lyrics |
+| `VITE_UNISON_BASE_URL` | Unison community word-synced lyrics endpoint (defaults to `https://unison.boidu.dev`) |
+| `VITE_LRCLIB_BASE_URL` | LRCLIB base URL (defaults to `https://lrclib.net/api`) |
+| `VITE_LYRICS_PROXY_URL` | Optional Cloudflare Worker URL from `proxy/` |
+| `VITE_SELF_HOSTED_CATALOG_URL` | Optional JSON index URL for a LAN/NAS `-1` audio catalog |
+| `VITE_APP_NAME` | Display app name (defaults to `EzOke`) |
 
-## Development & Verification
+### Scripts and Verification
 
 ```bash
-npm install
-npm run dev          # Vite dev server
-npm run relay        # Optional offline LAN WebSocket relay on port 8787
-npm run typecheck    # tsc --noEmit
-npm run lint         # ESLint across src/, tests/, proxy/, server/
-npm run test -- --run
-npm run build        # Production PWA bundle in dist/
-npm run test:e2e     # Playwright Chromium E2E suite (requires `npx playwright install chromium`)
+npm run dev                     # Start Vite dev server
+npm run relay                   # Start offline LAN WebSocket relay (port 8787)
+npm run typecheck               # TypeScript check (tsc --noEmit)
+npm run lint                    # ESLint check across the repo
+npm run test -- --run           # Vitest unit & component test suite
+npm run build                   # Production PWA bundle in dist/
+npm run start                   # Serve dist/ with /healthz and SPA routing
+npm run test:e2e                # Playwright Chromium E2E tests
+npm run catalog:fetch           # Rebuild public/data/songbook-catalog.json from YouTube
+npm run catalog:seed-supabase   # Seed the songbook table in Supabase
 ```
 
-## Web Deployment (Vercel / Static Hosts)
+## Deployment
 
-`vercel.json` configures SPA rewrites (`/(.*) -> /index.html`) so `/host`, `/join`, and `/remote/:roomId` deep links work out of the box:
+### Azure App Service (Primary)
 
-1. Connect the repository in **Vercel** (Framework: `Vite`, Build Command: `npm run build`, Output Directory: `dist`).
-2. Add your `VITE_*` environment variables in Vercel Project Settings.
-3. Deploy over HTTPS (required for Service Workers, Screen Wake Lock, and microphone monitoring).
+Pushes to `main` trigger `.github/workflows/main_ezoke.yml`, which builds, tests, packages `dist/` + `server/serve-dist.mjs`, and deploys to Azure App Service:
 
-## Android Capacitor Build & Signed Release
+- **Live URL**: [https://ezoke-c0abd5bxatbdceb7.eastasia-01.azurewebsites.net](https://ezoke-c0abd5bxatbdceb7.eastasia-01.azurewebsites.net)
+- **Health Check**: `/healthz`
 
-The Capacitor Android project lives under `android/` (App ID: `com.karaokeflow.app`).
+### Static Hosts (Vercel / Netlify)
+
+`vercel.json` includes SPA fallback rewrites so `/host`, `/join`, and `/remote/:roomId` resolve cleanly. Set your build command to `npm run build`, output directory to `dist`, and configure your `VITE_*` variables over HTTPS (required for Service Workers, Wake Lock, and microphone access).
+
+### Android (Capacitor)
+
+The Android project lives under `android/` (App ID: `com.karaokeflow.app`).
 
 ```bash
 npm run build
@@ -83,32 +136,40 @@ npx cap sync android
 npx cap open android
 ```
 
-To create a signed release build:
+To build a signed release from `android/`:
 
-1. Generate a keystore (keep it outside Git):
-   ```bash
-   keytool -genkey -v -keystore karaokeflow-release.keystore -alias karaokeflow -keyalg RSA -keysize 2048 -validity 10000
-   ```
-2. Configure `signingConfigs.release` in `android/app/build.gradle` reading credentials from `android/key.properties` or environment variables.
-3. Build from `android/`:
-   ```bash
-   cd android
-   ./gradlew assembleRelease   # android/app/build/outputs/apk/release/app-release.apk
-   ./gradlew bundleRelease     # android/app/build/outputs/bundle/release/app-release.aab
-   ```
+```bash
+cd android
+./gradlew assembleRelease   # app-release.apk
+./gradlew bundleRelease     # app-release.aab
+```
 
 ## Repository Layout
 
-- `docs/` — Product requirements, SDLC phases, system architecture, schemas, QA checklist, and `filipino_videoke_ui_spec.md`.
-- `src/core/adapters/` — `LocalMediaAdapter` (with dual-stem guide vocal), `MidiKaraokeAdapter`, `RemoteAudioAdapter`, `YouTubeMediaAdapter`, `PlaybackController`.
-- `src/core/audio/` — `VocalReducerNode`, `MicMixer`, `AudioPipeline`, `InternetArchiveProvider`, `SelfHostedCatalogProvider`.
-- `src/core/lyrics/` — `lrcParser`, `syncEngine`, `LrclibProvider`, `ProxyLyricsProvider`, `LyricsService`.
-- `src/core/search/` — `UnifiedSearchService` (4-tier waterfall).
-- `src/core/sync/` — `SessionSecurityManager`, `SupabaseRealtimeSyncAdapter`, `LanWebSocketSyncAdapter`.
-- `src/core/theme/` — `themeStore` (presets, custom backgrounds, lyric styles).
-- `src/core/storage/` — Dexie v2 (`db.ts`), `StorageRepository`, `metadataExtractor`, `nativeFileBridge`.
-- `src/core/platform/` — `wakeLock`, `networkStatus`, `androidBackButton`, `appRoute`.
-- `src/features/` — Host stage (`player/`, `host/`), Client Songbook (`remote/`), `library/`, `queue/`, `search/`, `lyrics-editor/`, `settings/`.
-- `server/` — Offline LAN WebSocket relay (`server/relay.ts`).
-- `stem-worker/` — Optional local Demucs stem-separation companion (`stem-worker/README.md`).
-- `proxy/` — Optional Cloudflare Worker lyrics proxy (`proxy/README.md`).
+| Path | Description |
+| :--- | :--- |
+| `src/app/` | Root shell, routing, keyboard shortcuts, and playback lifecycle hooks |
+| `src/core/adapters/` | `LocalMediaAdapter`, `MidiKaraokeAdapter`, `RemoteAudioAdapter`, `YouTubeMediaAdapter`, `PlaybackController` |
+| `src/core/audio/` | `AudioPipeline`, `MicMixer`, `stageReactivity`, `InternetArchiveProvider`, `SelfHostedCatalogProvider` |
+| `src/core/lyrics/` | `lrcParser`, `ttmlParser`, `syncEngine`, `sweepTiming`, `BetterLyricsProvider`, `LrclibProvider`, `LyricsService` |
+| `src/core/search/` | `UnifiedSearchService` (4-tier waterfall) |
+| `src/core/storage/` | Dexie database, `StorageRepository`, `bundledCatalog`, `SupabaseSongbookRepository`, `metadataExtractor` |
+| `src/core/sync/` | `SessionSecurityManager`, `SupabaseRealtimeSyncAdapter`, `LanWebSocketSyncAdapter`, `qrDecoder` |
+| `src/core/theme/` | Theme presets, custom backgrounds, and lyric style store |
+| `src/core/platform/` | `playbackLifecycle`, `wakeLock`, `networkStatus`, `androidBackButton`, `appRoute` |
+| `src/features/` | Host stage (`player/`, `host/`), Phone remote (`remote/`), `landing/`, `queue/`, `search/`, `lyrics-editor/`, `settings/` |
+| `public/data/` | Bundled `songbook-catalog.json` (2,210 verified embeddable YouTube karaoke tracks) |
+| `public/logos/` | Brand logo assets (`ezoke-logo-wide.png`, `ezoke-icon.png`, `ezoke-monogram.png`) |
+| `server/` | Production static server (`serve-dist.mjs`) and offline LAN relay (`relay.ts`) |
+| `scripts/` | Songbook catalog fetcher and Supabase seeder scripts |
+| `supabase/` | Database migrations (`001_songbook_songs.sql`) |
+| `stem-worker/` | Optional local Demucs stem-separation worker |
+| `proxy/` | Optional Cloudflare Worker lyrics proxy |
+
+---
+
+<div align="center">
+  <img src="public/logos/ezoke-icon.png" alt="EzOke icon" width="40" />
+  <br />
+  <sub>Built for living-room videoke nights and offline party setups.</sub>
+</div>
