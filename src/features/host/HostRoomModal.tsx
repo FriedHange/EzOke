@@ -119,7 +119,7 @@ export function HostRoomModal({ open, onClose }: HostRoomModalProps) {
       open={open}
       onClose={onClose}
       title="Room QR & Guest Security"
-      description="Guests can scan this QR from /join (no PIN needed), or type the Room ID and PIN manually."
+      description="Guests can scan this QR from /join, or type the Room ID and PIN manually."
       size="xl"
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-2.5">
@@ -195,10 +195,10 @@ export function HostRoomModal({ open, onClose }: HostRoomModalProps) {
                       : 'neutral'
                 }
               >
-                {isHostActive ? `Room ${connectionStatus}` : 'Solo mode (room offline)'}
+                {isHostActive ? `Room ${connectionStatus}` : 'Solo mode · room offline'}
               </Badge>
               <Badge variant={transportMode === 'online' ? 'sky' : 'accent'}>
-                {transportMode === 'online' ? 'Online Cloud Sync' : 'Offline LAN Relay'}
+                {transportMode === 'online' ? 'Online Sync' : 'Offline Wi-Fi'}
               </Badge>
             </div>
 
@@ -243,7 +243,7 @@ export function HostRoomModal({ open, onClose }: HostRoomModalProps) {
 
               <div className="w-full flex flex-col gap-1.5 text-center">
                 <p className="text-[11px] font-medium text-muted">
-                  Manual entry (if not scanning QR)
+                  Manual entry
                 </p>
                 <div className="flex items-center justify-between px-2 py-1 rounded-md bg-deck border border-seam text-xs">
                   <span className="text-muted">Room ID</span>
@@ -446,7 +446,7 @@ export function HostRoomModal({ open, onClose }: HostRoomModalProps) {
               <div className="flex items-center gap-2">
                 <UserCheck className="h-4 w-4 text-accent" aria-hidden="true" />
                 <h3 className="text-sm font-semibold text-ink">
-                  Waiting for approval ({pendingGuests.length})
+                  Waiting for approval · {pendingGuests.length}
                 </h3>
               </div>
               <div className="flex flex-col gap-2">
@@ -488,7 +488,7 @@ export function HostRoomModal({ open, onClose }: HostRoomModalProps) {
               <div className="flex items-center gap-2">
                 <Users className="h-4 w-4 text-emerald" aria-hidden="true" />
                 <h3 className="text-sm font-semibold text-ink">
-                  Connected guests ({approvedGuests.length})
+                  Connected guests · {approvedGuests.length}
                 </h3>
               </div>
               {bannedCount > 0 && <Badge variant="crimson">{bannedCount} banned</Badge>}

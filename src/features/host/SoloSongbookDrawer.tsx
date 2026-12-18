@@ -26,6 +26,7 @@ import { FileImporter } from '@/features/library/FileImporter';
 import { formatOffsetMs, formatTimeMs } from '@/features/player/timeFormat';
 import { UnifiedSearchPanel } from '@/features/search/UnifiedSearchPanel';
 import { useLibraryStore } from '@/store/libraryStore';
+import { usePlayerStore } from '@/store/playerStore';
 import { useQueueStore } from '@/store/queueStore';
 import { getTrackYouTubeUrl, isYouTubeSource, type Track } from '@/types/track';
 
@@ -104,7 +105,12 @@ export function SoloSongbookDrawer({
   const playNow = useQueueStore((state) => state.playNow);
   const showToast = useToastStore((state) => state.showToast);
 
+  const isSongPlaying = usePlayerStore(
+    (state) => state.activeTrack !== null && state.status !== 'idle' && state.status !== 'ended',
+  );
   const [activeTab, setActiveTab] = useState<SongbookTab>(initialTab);
+  const [onlineInitialQuery, setOnlineInitialQuery] = useState('');
+  const [onlineAutoSearch, setOnlineAutoSearch] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<SongbookCategory>('all');
@@ -342,7 +348,7 @@ export function SoloSongbookDrawer({
       open={open}
       onClose={onClose}
       title="Songbook & Search"
-      description="Browse the videoke songbook by 5-digit code, add YouTube links directly, or edit song metadata."
+      description="Browse the videoke songbook by 5-digit code, add YouTube links directly, or edit song details."
       size="xl"
     >
       <div className="flex flex-col gap-4">
@@ -360,7 +366,7 @@ export function SoloSongbookDrawer({
             ].join(' ')}
           >
             <Library className="h-4 w-4" aria-hidden="true" />
-            <span>Songbook DB</span>
+            <span>Songbook</span>
             <Badge variant={activeTab === 'offline' ? 'neutral' : 'emerald'} mono>
               {tracks.length}
             </Badge>
@@ -370,7 +376,13 @@ export function SoloSongbookDrawer({
             type="button"
             role="tab"
             aria-selected={activeTab === 'online'}
-            onClick={() => setActiveTab('online')}
+            onClick={() => {
+              const trimmed = query.trim();
+              const noResults = filteredTracks.length === 0 && trimmed.length > 0;
+              setOnlineInitialQuery(noResults ? trimmed : '');
+              setOnlineAutoSearch(noResults);
+              setActiveTab('online');
+            }}
             className={[
               'inline-flex items-center gap-2 min-h-12 lg:min-h-10 px-4 rounded-lg border text-sm font-medium kf-control kf-pressable',
               activeTab === 'online'
@@ -515,13 +527,13 @@ export function SoloSongbookDrawer({
                     />
                   </label>
                   <label className="flex flex-col gap-1">
-                    <span className="text-xs text-muted">Song Code (optional, auto-assigned if blank)</span>
+                    <span className="text-xs text-muted">Song Code</span>
                     <input
                       type="text"
                       inputMode="numeric"
                       value={addCodeInput}
                       onChange={(event) => setAddCodeInput(event.target.value)}
-                      placeholder="Auto (5+ digits)"
+                      placeholder="Auto 5-digit code"
                       className="min-h-11 lg:min-h-10 rounded-lg border border-seam bg-deck px-3 py-2 text-sm font-mono text-ink placeholder:text-muted focus:border-accent"
                     />
                   </label>
@@ -590,7 +602,15 @@ export function SoloSongbookDrawer({
                 title="No matching songbook entries"
                 description="Try another filter or search YouTube online."
                 action={
-                  <Button variant="secondary" onClick={() => setActiveTab('online')}>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      const trimmed = query.trim();
+                      setOnlineInitialQuery(trimmed);
+                      setOnlineAutoSearch(trimmed.length > 0);
+                      setActiveTab('online');
+                    }}
+                  >
                     Search online
                   </Button>
                 }
@@ -649,16 +669,53 @@ export function SoloSongbookDrawer({
 
                         <div className="pt-2.5 border-t border-seam/60 flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              onClick={() => void handlePlay(track)}
-                              leftIcon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}
-                              aria-label={`Play ${track.title}`}
-                              className="min-h-11 lg:min-h-9"
-                            >
-                              Play
-                            </Button>
+                            {isSongPlaying ? (
+                              <>
+                                <Button
+                                  variant="primary"
+                                  size="sm"
+                                  onClick={() => handleReserve(track)}
+                                  leftIcon={<ListPlus className="h-3.5 w-3.5" aria-hidden="true" />}
+                                  aria-label={`Reserve ${track.title}`}
+                                  className="min-h-11 lg:min-h-9"
+                                >
+                                  Reserve
+                                </Button>
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => void handlePlay(track)}
+                                  leftIcon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}
+                                  aria-label={`Play ${track.title} now`}
+                                  className="min-h-11 lg:min-h-9"
+                                >
+                                  Play Now
+                                </Button>
+                              </>
+                            ) : (
+                              <>
+                                <Button
+                                  variant="primary"
+                                  size="sm"
+                                  onClick={() => void handlePlay(track)}
+                                  leftIcon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}
+                                  aria-label={`Play ${track.title}`}
+                                  className="min-h-11 lg:min-h-9"
+                                >
+                                  Play
+                                </Button>
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => handleReserve(track)}
+                                  leftIcon={<ListPlus className="h-3.5 w-3.5" aria-hidden="true" />}
+                                  aria-label={`Reserve ${track.title}`}
+                                  className="min-h-11 lg:min-h-9"
+                                >
+                                  Reserve
+                                </Button>
+                              </>
+                            )}
                             <Button
                               variant="secondary"
                               size="sm"
@@ -668,16 +725,6 @@ export function SoloSongbookDrawer({
                               className="min-h-11 lg:min-h-9"
                             >
                               1st
-                            </Button>
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => handleReserve(track)}
-                              leftIcon={<ListPlus className="h-3.5 w-3.5" aria-hidden="true" />}
-                              aria-label={`Reserve ${track.title}`}
-                              className="min-h-11 lg:min-h-9"
-                            >
-                              Reserve
                             </Button>
                           </div>
 
@@ -860,7 +907,7 @@ export function SoloSongbookDrawer({
                     onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
                     className="min-h-12 lg:min-h-10 w-full"
                   >
-                    Load more songs ({filteredTracks.length - visibleTracks.length} remaining)
+                    Load more songs · {filteredTracks.length - visibleTracks.length} more
                   </Button>
                 )}
               </div>
@@ -870,6 +917,8 @@ export function SoloSongbookDrawer({
           <UnifiedSearchPanel
             compact
             hideTier1
+            initialQuery={onlineInitialQuery}
+            autoSearch={onlineAutoSearch}
             onPlayTrack={(track) => {
               onPlayTrack?.(track);
               onClose();

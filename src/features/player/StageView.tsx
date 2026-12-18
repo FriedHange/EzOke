@@ -381,6 +381,12 @@ export function StageView() {
   const hideBackground =
     isLocalVideoTrack || (isYouTubeTrack && youtubeDisplayMode === 'fullscreen');
   const suspendYouTubeBg = isYouTubeTrack && youtubeDisplayMode === 'fullscreen';
+  useEffect(() => {
+    if (lyricsDoc) {
+      setLyricsVisible(true);
+    }
+  }, [lyricsDoc]);
+
   const hideCustomLyrics = isYouTubeTrack && youtubeDisplayMode === 'fullscreen';
   const nextPendingGuest = pendingGuests[0] ?? null;
 
@@ -547,7 +553,7 @@ export function StageView() {
               <UserCheck className="h-4 w-4 text-accent shrink-0" aria-hidden="true" />
               <span className="text-xs sm:text-sm font-medium text-ink truncate">
                 {nextPendingGuest.nickname} wants to join
-                {pendingGuests.length > 1 ? ` (+${pendingGuests.length - 1})` : ''}
+                {pendingGuests.length > 1 ? ` +${pendingGuests.length - 1}` : ''}
               </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -701,7 +707,7 @@ export function StageView() {
                 onClick={() => setActiveOverlay('lyrics-search')}
                 leftIcon={<Search className="h-4 w-4" aria-hidden="true" />}
               >
-                Find lyrics (Better Lyrics / LRCLIB)
+                Find lyrics
               </Button>
               <Button
                 variant="secondary"

@@ -56,7 +56,7 @@ export function SyncOffsetControl({
       }));
       showToast({
         title: savedMatch
-          ? `Updated #${saved.songCode} sync (${formatOffsetMs(offsetMs)})`
+          ? `Updated #${saved.songCode} sync · ${formatOffsetMs(offsetMs)}`
           : `Saved to Songbook as #${saved.songCode}`,
         description: `${saved.title} · Sync ${formatOffsetMs(offsetMs)}`,
         variant: 'success',
@@ -188,7 +188,7 @@ export function SyncOffsetControl({
               )
             }
           >
-            {savedMatch ? `Save Sync (#${savedMatch.songCode})` : 'Save to Songbook'}
+            {savedMatch ? `Save Sync #${savedMatch.songCode}` : 'Save to Songbook'}
           </Button>
         )}
       </div>

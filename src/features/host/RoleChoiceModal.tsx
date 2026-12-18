@@ -78,7 +78,7 @@ export function RoleChoiceModal({ open, onDismiss }: RoleChoiceModalProps) {
             onChange={(event) => setRememberChoice(event.target.checked)}
             className="h-4 w-4 rounded border-seam accent-accent"
           />
-          <span className="text-sm text-ink">Remember my choice (changeable in Settings)</span>
+          <span className="text-sm text-ink">Remember my choice</span>
         </label>
       </div>
     </MobileBottomSheet>

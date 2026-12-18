@@ -364,7 +364,7 @@ export function HostDock({
               variant="secondary"
               size="sm"
               onClick={onOpenSongbook}
-              title="Open Songbook (F2)"
+              title="Open Songbook"
               leftIcon={<BookOpen className="h-4 w-4" aria-hidden="true" />}
             >
               Songbook
@@ -382,7 +382,7 @@ export function HostDock({
               variant="secondary"
               size="sm"
               onClick={onOpenQueue}
-              title="Reserved Queue (F4)"
+              title="Reserved Queue"
               leftIcon={<ListMusic className="h-4 w-4" aria-hidden="true" />}
             >
               <span>Queue</span>
@@ -467,7 +467,7 @@ export function HostDock({
               size="icon"
               onClick={onToggleFullscreen}
               aria-label={isFullscreen ? 'Exit fullscreen stage' : 'Enter fullscreen stage'}
-              title="Toggle Fullscreen (F)"
+              title="Toggle Fullscreen"
             >
               {isFullscreen ? (
                 <Minimize2 className="h-4 w-4" aria-hidden="true" />

@@ -229,7 +229,7 @@ describe('SyncEditorModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('switches to Raw LRC mode, validates parse count, and exports .lrc', async () => {
+  it('switches to Lyrics Text mode, validates parse count, and exports .lrc', async () => {
     const user = userEvent.setup();
     const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:lrc-test');
     const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
@@ -239,8 +239,8 @@ describe('SyncEditorModal', () => {
 
     render(<SyncEditorModal open onClose={vi.fn()} />);
 
-    await user.click(screen.getByRole('tab', { name: 'Raw LRC' }));
-    const textarea = screen.getByLabelText('Raw LRC / Enhanced LRC source');
+    await user.click(screen.getByRole('tab', { name: 'Lyrics Text' }));
+    const textarea = screen.getByLabelText('Lyrics Text / Enhanced LRC source');
     fireEvent.change(textarea, {
       target: { value: '[00:05.00]Hello\n[00:10.00]World' },
     });

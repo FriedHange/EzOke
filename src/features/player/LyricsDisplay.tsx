@@ -370,7 +370,9 @@ export function LyricsDisplay({
     return entries;
   }, [lyricsDoc, activeLineIndex, activeLine, isBeforeStart, lyricLayout]);
 
-  const docId = lyricsDoc?.id ?? null;
+  const docId = lyricsDoc
+    ? `${lyricsDoc.id}:${lyricsDoc.updatedAt ?? 0}:${lyricsDoc.source}:${lyricsDoc.lines.length}`
+    : null;
 
   useLayoutEffect(() => {
     const nextTops = new Map<number, number>();
@@ -562,7 +564,7 @@ export function LyricsDisplay({
 
           return (
             <button
-              key={`line-${item.lineIndex}`}
+              key={`${docId ?? 'none'}-line-${item.lineIndex}`}
               ref={(node) => {
                 if (node) {
                   lineNodeRefs.current.set(item.lineIndex, node);

@@ -1,4 +1,4 @@
-import type { LyricLine, LyricWord, LyricsDocument } from '@/types/lyrics';
+import type { LyricLine, LyricWord, LyricsDocument, LyricsSource } from '@/types/lyrics';
 import { createAppError, err, ok, type Result } from '@/types/result';
 import { parseLrc, serializeLrc } from './lrcParser';
 import type {
@@ -8,26 +8,36 @@ import type {
   LyricsStructuredQuery,
 } from './LyricsProvider';
 import { stripParentheticalsFromDocument } from './parentheticalFilter';
+import { parseQrc } from './qrcParser';
 import { parseTtml, parseTtmlTimestampMs } from './ttmlParser';
 
+const DEFAULT_UNISON_BASE_URL = 'https://unison.betterlyrics.org';
+const FALLBACK_UNISON_BASE_URL = 'https://unison.boidu.dev';
+const DEFAULT_BETTER_LYRICS_BASE_URL = 'https://api.betterlyrics.org';
+const FALLBACK_BETTER_LYRICS_BASE_URL = 'https://lyrics-api.boidu.dev';
 const DEFAULT_BINIMUM_BASE_URL = 'https://lyrics-api.binimum.org';
 const DEFAULT_LYRICSPLUS_BASE_URL = 'https://lyricsplus.binimum.org';
-const DEFAULT_BETTER_LYRICS_BASE_URL = 'https://api.betterlyrics.org';
-const DEFAULT_UNISON_BASE_URL = 'https://unison.betterlyrics.org';
 const LYRICSPLUS_SOURCES = 'apple,lyricsplus,musixmatch-word,musixmatch,spotify';
 const REQUEST_TIMEOUT_MS = 7000;
 
 export interface BetterLyricsProviderOptions {
+  baseUrl?: string;
+  fallbackBaseUrl?: string;
+  apiKey?: string;
+  fetchFn?: typeof fetch;
+  timeoutMs?: number;
+}
+
+export interface BiniLyricsProviderOptions {
   binimumBaseUrl?: string;
   lyricsPlusBaseUrl?: string;
-  baseUrl?: string;
-  apiKey?: string;
   fetchFn?: typeof fetch;
   timeoutMs?: number;
 }
 
 export interface UnisonProviderOptions {
   baseUrl?: string;
+  fallbackBaseUrl?: string;
   fetchFn?: typeof fetch;
   timeoutMs?: number;
 }
@@ -91,19 +101,24 @@ interface LyricsPlusSonglistResponse {
 
 interface BetterLyricsApiResponse {
   ttml?: string | null;
+  qrc?: string | null;
   lrc?: string | null;
+  lyrics?: string | null;
   syncedLyrics?: string | null;
   plainLyrics?: string | null;
+  content?: string | null;
   title?: string;
+  song?: string;
   artist?: string;
   album?: string;
   duration?: number;
 }
 
-interface UnisonApiResponse {
-  id?: number;
+interface UnisonItemPayload {
+  id?: number | string;
   videoId?: string;
-  format?: 'ttml' | 'lrc' | 'plain';
+  format?: 'ttml' | 'lrc' | 'plain' | string;
+  syncType?: string;
   ttml?: string | null;
   lrc?: string | null;
   syncedLyrics?: string | null;
@@ -112,7 +127,14 @@ interface UnisonApiResponse {
   title?: string;
   song?: string;
   artist?: string;
+  album?: string;
   duration?: number;
+}
+
+interface UnisonEnvelopeResponse extends UnisonItemPayload {
+  success?: boolean;
+  data?: UnisonItemPayload | UnisonItemPayload[] | null;
+  results?: UnisonItemPayload[];
 }
 
 function isOffline(): boolean {
@@ -178,13 +200,36 @@ function durationDelta(a: number | undefined, b: number | undefined): number {
   return Math.abs(a - b);
 }
 
+function maybeDecodeBase64Text(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.includes('\n') || trimmed.includes('[') || trimmed.includes('<')) {
+    return trimmed;
+  }
+  if (trimmed.length < 24 || !/^[A-Za-z0-9+/=]+$/.test(trimmed)) {
+    return trimmed;
+  }
+  try {
+    if (typeof atob === 'function') {
+      const binary = atob(trimmed);
+      const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+      const decoded = new TextDecoder('utf-8', { fatal: false }).decode(bytes).trim();
+      if (decoded.includes('[') || decoded.includes('<tt') || decoded.includes('\n')) {
+        return decoded;
+      }
+    }
+  } catch {
+    // Keep original string if not valid base64.
+  }
+  return trimmed;
+}
+
 /**
- * Parse a LyricsPlus / KPOE JSON payload (used by Better Lyrics public aggregators)
- * into a word/syllable-synced LyricsDocument when syllabus entries are present.
+ * Parse a LyricsPlus / KPOE JSON payload into a word/syllable-synced LyricsDocument.
  */
 export function parseLyricsPlusJson(
   payload: LyricsPlusResponsePayload,
   fallback: { title: string; artist: string; album?: string; durationSec?: number },
+  source: LyricsSource = 'binilyrics',
 ): LyricsDocument | null {
   if (!Array.isArray(payload.lyrics) || payload.lyrics.length === 0) {
     return null;
@@ -307,7 +352,7 @@ export function parseLyricsPlusJson(
     lines,
     plainText: lines.map((line) => line.text).join('\n'),
     ...(resolvedDurationSec !== undefined ? { durationSec: resolvedDurationSec } : {}),
-    source: 'better-lyrics',
+    source,
     updatedAt: Date.now(),
   };
 
@@ -319,10 +364,56 @@ export function parseLyricsPlusJson(
   return cleaned;
 }
 
+function parseRawLyricsText(
+  rawText: string,
+  meta: { title: string; artist: string; album?: string; durationSec?: number },
+  source: LyricsSource,
+  formatHint?: string,
+): LyricsDocument | null {
+  const decoded = maybeDecodeBase64Text(rawText);
+  if (!decoded) {
+    return null;
+  }
+
+  if (
+    formatHint === 'ttml' ||
+    (decoded.startsWith('<') && (decoded.includes('<tt') || decoded.includes('<p ')))
+  ) {
+    const parsedTtml = parseTtml(decoded, { ...meta, source });
+    if (parsedTtml && parsedTtml.lines.length > 0) {
+      return parsedTtml;
+    }
+  }
+
+  if (
+    formatHint === 'qrc' ||
+    decoded.includes('LyricContent=') ||
+    /^\[\d+,\d+\]/m.test(decoded)
+  ) {
+    const parsedQrc = parseQrc(decoded, { ...meta, source });
+    if (parsedQrc && parsedQrc.lines.length > 0) {
+      return parsedQrc;
+    }
+  }
+
+  const parsedLrc = parseLrc(decoded, {
+    title: meta.title,
+    artist: meta.artist,
+    album: meta.album,
+    ...(meta.durationSec ? { durationSec: meta.durationSec } : {}),
+    source,
+  });
+  const cleaned = stripParentheticalsFromDocument(parsedLrc);
+  if (cleaned.lines.length === 0 && !cleaned.plainText?.trim()) {
+    return null;
+  }
+  return cleaned;
+}
+
 function parseProviderPayload(
-  payload: BetterLyricsApiResponse | UnisonApiResponse,
+  payload: BetterLyricsApiResponse | UnisonItemPayload,
   fallback: { title: string; artist: string; album?: string; durationSec?: number },
-  source: 'better-lyrics' | 'unison',
+  source: LyricsSource,
 ): LyricsDocument | null {
   const title = payload.title || ('song' in payload ? payload.song : undefined) || fallback.title;
   const artist = payload.artist || fallback.artist;
@@ -331,59 +422,506 @@ function parseProviderPayload(
     typeof payload.duration === 'number' && Number.isFinite(payload.duration) && payload.duration > 0
       ? payload.duration
       : fallback.durationSec;
+  const meta = { title, artist, album, durationSec };
 
   if (typeof payload.ttml === 'string' && payload.ttml.trim().length > 0) {
-    const parsed = parseTtml(payload.ttml, { title, artist, album, durationSec, source });
-    if (parsed && parsed.lines.length > 0) {
+    const parsed = parseRawLyricsText(payload.ttml, meta, source, 'ttml');
+    if (parsed) {
       return parsed;
     }
   }
 
-  const lrcRaw =
-    (typeof payload.lrc === 'string' && payload.lrc.trim()) ||
-    (typeof payload.syncedLyrics === 'string' && payload.syncedLyrics.trim()) ||
-    ('lyrics' in payload && typeof payload.lyrics === 'string' && payload.lyrics.trim()) ||
-    (typeof payload.plainLyrics === 'string' && payload.plainLyrics.trim()) ||
-    '';
-
-  if (!lrcRaw) {
-    return null;
-  }
-
-  if (lrcRaw.startsWith('<') && lrcRaw.includes('<tt')) {
-    const parsedTtml = parseTtml(lrcRaw, { title, artist, album, durationSec, source });
-    if (parsedTtml && parsedTtml.lines.length > 0) {
-      return parsedTtml;
+  if ('qrc' in payload && typeof payload.qrc === 'string' && payload.qrc.trim().length > 0) {
+    const parsed = parseRawLyricsText(payload.qrc, meta, source, 'qrc');
+    if (parsed) {
+      return parsed;
     }
   }
 
-  return parseLrc(lrcRaw, {
-    title,
-    artist,
-    album,
-    ...(durationSec ? { durationSec } : {}),
+  const formatHint = 'format' in payload && typeof payload.format === 'string' ? payload.format : undefined;
+  const rawCandidate =
+    (typeof payload.lrc === 'string' && payload.lrc.trim()) ||
+    (typeof payload.syncedLyrics === 'string' && payload.syncedLyrics.trim()) ||
+    ('lyrics' in payload && typeof payload.lyrics === 'string' && payload.lyrics.trim()) ||
+    ('content' in payload && typeof payload.content === 'string' && payload.content.trim()) ||
+    (typeof payload.plainLyrics === 'string' && payload.plainLyrics.trim()) ||
+    '';
+
+  if (!rawCandidate) {
+    return null;
+  }
+
+  return parseRawLyricsText(rawCandidate, meta, source, formatHint);
+}
+
+function resolveBetterLyricsEnv(options?: BetterLyricsProviderOptions): {
+  baseUrls: string[];
+  apiKey: string;
+  fetchFn: typeof fetch;
+  timeoutMs: number;
+} {
+  const envBase =
+    typeof import.meta !== 'undefined' && import.meta.env?.VITE_BETTER_LYRICS_BASE_URL
+      ? String(import.meta.env.VITE_BETTER_LYRICS_BASE_URL)
+      : DEFAULT_BETTER_LYRICS_BASE_URL;
+  const envKey =
+    typeof import.meta !== 'undefined' && import.meta.env?.VITE_BETTER_LYRICS_API_KEY
+      ? String(import.meta.env.VITE_BETTER_LYRICS_API_KEY)
+      : '';
+
+  const primary = (options?.baseUrl ?? envBase).replace(/\/+$/, '');
+  const fallback = (options?.fallbackBaseUrl ?? FALLBACK_BETTER_LYRICS_BASE_URL).replace(/\/+$/, '');
+  const baseUrls = primary === fallback ? [primary] : [primary, fallback];
+
+  return {
+    baseUrls,
+    apiKey: (options?.apiKey ?? envKey).trim(),
+    fetchFn: options?.fetchFn ?? globalThis.fetch.bind(globalThis),
+    timeoutMs: options?.timeoutMs ?? REQUEST_TIMEOUT_MS,
+  };
+}
+
+async function fetchBetterLyricsEndpoint(
+  config: {
+    baseUrls: string[];
+    apiKey: string;
+    fetchFn: typeof fetch;
+    timeoutMs: number;
+  },
+  endpointPath: string,
+  query: LyricsQuery,
+  source: LyricsSource,
+): Promise<Result<LyricsDocument | null>> {
+  const title = query.title.trim();
+  const artist = query.artist.trim();
+  if (!title || !artist) {
+    return ok(null);
+  }
+
+  if (isOffline()) {
+    return err(createAppError('NETWORK_OFFLINE', 'Offline mode: cannot reach lyrics server.'));
+  }
+
+  const params = new URLSearchParams({ s: title, a: artist });
+  if (query.album?.trim()) {
+    params.set('album', query.album.trim());
+  }
+  if (typeof query.durationSec === 'number' && Number.isFinite(query.durationSec) && query.durationSec > 0) {
+    params.set('d', String(Math.round(query.durationSec)));
+  }
+
+  let sawTimeout = false;
+  for (const baseUrl of config.baseUrls) {
+    const url = `${baseUrl}${endpointPath}?${params.toString()}`;
+    const { signal, cleanup } = createTimeoutController(config.timeoutMs);
+    try {
+      const headers: Record<string, string> = {
+        Accept: 'application/json, application/xml, text/plain',
+      };
+      if (config.apiKey) {
+        headers['X-API-Key'] = config.apiKey;
+      }
+
+      const response = await config.fetchFn(url, {
+        method: 'GET',
+        headers,
+        signal,
+      });
+
+      if (!response.ok) {
+        if (response.status === 404 || response.status === 401 || response.status === 403) {
+          return ok(null);
+        }
+        continue;
+      }
+
+      const contentType = response.headers.get('content-type') ?? '';
+      if (contentType.includes('xml') || contentType.includes('text/plain')) {
+        const raw = await response.text();
+        const doc = parseRawLyricsText(
+          raw,
+          { title, artist, album: query.album, durationSec: query.durationSec },
+          source,
+        );
+        if (doc) {
+          return ok(doc);
+        }
+        return ok(null);
+      }
+
+      const payload = (await response.json()) as BetterLyricsApiResponse;
+      const doc = parseProviderPayload(
+        payload,
+        { title, artist, album: query.album, durationSec: query.durationSec },
+        source,
+      );
+      return ok(doc);
+    } catch (error) {
+      if (isTimeoutError(error)) {
+        sawTimeout = true;
+      }
+    } finally {
+      cleanup();
+    }
+  }
+
+  if (sawTimeout) {
+    return err(createAppError('NETWORK_TIMEOUT', 'Lyrics request timed out.'));
+  }
+  return ok(null);
+}
+
+function buildSearchCandidate(
+  doc: LyricsDocument,
+  prefix: string,
+  suffixId: string,
+  source: LyricsSource,
+  fallbackDuration?: number,
+): LyricsCandidate {
+  const durationSec = doc.durationSec ?? fallbackDuration;
+  return {
+    id: `${prefix}:${suffixId}:${doc.artist.toLowerCase()}::${doc.title.toLowerCase()}`,
+    title: doc.title,
+    artist: doc.artist,
+    ...(doc.album ? { album: doc.album } : {}),
+    ...(durationSec !== undefined ? { durationSec } : {}),
+    isSynced: doc.isSynced,
     source,
-  });
+    document: doc,
+  };
 }
 
 /**
- * Better Lyrics multi-source provider backed by the public databases Better Lyrics relies on:
- * 1) `lrc.red` via Binimum TTML catalog (`https://lyrics-api.binimum.org` -> Apple Music TTML)
- * 2) LyricsPlus / KPOE aggregator (`https://lyricsplus.binimum.org` -> Apple, Musixmatch-word, Spotify)
- * 3) Optional keyed `api.betterlyrics.org` endpoint when `VITE_BETTER_LYRICS_API_KEY` is configured.
+ * Hierarchy #1: Unison (community-synced word/syllable/line lyrics).
+ * Supports lookup by YouTube videoId (`?v=`), song + artist (`?song=&artist=`), and `/lyrics/search?q=`.
  */
-export class BetterLyricsProvider implements LyricsProvider {
-  readonly name = 'Better Lyrics (TTML)';
-  readonly source = 'better-lyrics' as const;
+export class UnisonProvider implements LyricsProvider {
+  readonly name = 'Unison';
+  readonly source = 'unison' as const;
 
-  private readonly binimumBaseUrl: string;
-  private readonly lyricsPlusBaseUrl: string;
-  private readonly baseUrl: string;
-  private readonly apiKey: string;
+  private readonly baseUrls: string[];
   private readonly fetchFn: typeof fetch;
   private readonly timeoutMs: number;
 
+  constructor(options?: UnisonProviderOptions) {
+    const envBase =
+      typeof import.meta !== 'undefined' && import.meta.env?.VITE_UNISON_BASE_URL
+        ? String(import.meta.env.VITE_UNISON_BASE_URL)
+        : DEFAULT_UNISON_BASE_URL;
+    const primary = (options?.baseUrl ?? envBase).replace(/\/+$/, '');
+    const fallback = (options?.fallbackBaseUrl ?? FALLBACK_UNISON_BASE_URL).replace(/\/+$/, '');
+    this.baseUrls = primary === fallback ? [primary] : [primary, fallback];
+    this.fetchFn = options?.fetchFn ?? globalThis.fetch.bind(globalThis);
+    this.timeoutMs = options?.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  }
+
+  private async fetchSingleLookup(
+    queryString: string,
+    fallbackMeta: { title: string; artist: string; album?: string; durationSec?: number },
+  ): Promise<Result<LyricsDocument | null>> {
+    if (isOffline()) {
+      return err(createAppError('NETWORK_OFFLINE', 'Offline mode: cannot reach Unison lyrics.'));
+    }
+
+    let sawTimeout = false;
+    for (const baseUrl of this.baseUrls) {
+      const url = `${baseUrl}/lyrics?${queryString}`;
+      const { signal, cleanup } = createTimeoutController(this.timeoutMs);
+      try {
+        const response = await this.fetchFn(url, {
+          method: 'GET',
+          headers: { Accept: 'application/json, application/xml, text/plain' },
+          signal,
+        });
+        if (!response.ok) {
+          if (response.status === 404 || response.status === 400) {
+            return ok(null);
+          }
+          continue;
+        }
+
+        const contentType = response.headers.get('content-type') ?? '';
+        if (contentType.includes('xml') || contentType.includes('text/plain')) {
+          const raw = await response.text();
+          return ok(parseRawLyricsText(raw, fallbackMeta, 'unison'));
+        }
+
+        const envelope = (await response.json()) as UnisonEnvelopeResponse;
+        const item =
+          envelope.data && !Array.isArray(envelope.data) ? envelope.data : envelope;
+        const doc = parseProviderPayload(item, fallbackMeta, 'unison');
+        return ok(doc);
+      } catch (error) {
+        if (isTimeoutError(error)) {
+          sawTimeout = true;
+        }
+      } finally {
+        cleanup();
+      }
+    }
+
+    if (sawTimeout) {
+      return err(createAppError('NETWORK_TIMEOUT', 'Unison lyrics request timed out.'));
+    }
+    return ok(null);
+  }
+
+  async getByMetadataOrVideo(paramsInput: {
+    videoId?: string;
+    title: string;
+    artist: string;
+    album?: string;
+    durationSec?: number;
+  }): Promise<Result<LyricsDocument | null>> {
+    const videoId = paramsInput.videoId?.trim();
+    const fallbackMeta = {
+      title: paramsInput.title,
+      artist: paramsInput.artist,
+      album: paramsInput.album,
+      durationSec: paramsInput.durationSec,
+    };
+
+    if (videoId) {
+      const byVideo = await this.fetchSingleLookup(
+        `v=${encodeURIComponent(videoId)}`,
+        fallbackMeta,
+      );
+      if (!byVideo.ok) {
+        if (byVideo.error.code === 'NETWORK_OFFLINE') {
+          return byVideo;
+        }
+      } else if (byVideo.value && byVideo.value.lines.length > 0) {
+        return byVideo;
+      }
+    }
+
+    if (paramsInput.title.trim() && paramsInput.artist.trim()) {
+      return this.getExact({
+        title: paramsInput.title,
+        artist: paramsInput.artist,
+        album: paramsInput.album,
+        durationSec: paramsInput.durationSec,
+      });
+    }
+
+    return ok(null);
+  }
+
+  async getExact(query: LyricsQuery): Promise<Result<LyricsDocument | null>> {
+    const title = query.title.trim();
+    const artist = query.artist.trim();
+    if (!title || !artist) {
+      return ok(null);
+    }
+    const params = new URLSearchParams({ song: title, artist });
+    if (query.album?.trim()) {
+      params.set('album', query.album.trim());
+    }
+    if (typeof query.durationSec === 'number' && Number.isFinite(query.durationSec) && query.durationSec > 0) {
+      params.set('duration', String(Math.round(query.durationSec)));
+    }
+    return this.fetchSingleLookup(params.toString(), {
+      title,
+      artist,
+      album: query.album,
+      durationSec: query.durationSec,
+    });
+  }
+
+  async search(
+    query: string,
+    durationSec?: number,
+    structured?: LyricsStructuredQuery,
+  ): Promise<Result<LyricsCandidate[]>> {
+    if (isOffline()) {
+      return err(createAppError('NETWORK_OFFLINE', 'Offline mode: cannot reach Unison lyrics.'));
+    }
+
+    const q = [structured?.artist?.trim(), structured?.title?.trim()]
+      .filter(Boolean)
+      .join(' ')
+      .trim() || query.trim();
+    if (!q) {
+      return ok([]);
+    }
+
+    for (const baseUrl of this.baseUrls) {
+      const url = `${baseUrl}/lyrics/search?q=${encodeURIComponent(q)}`;
+      const { signal, cleanup } = createTimeoutController(this.timeoutMs);
+      try {
+        const response = await this.fetchFn(url, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          signal,
+        });
+        if (!response.ok) {
+          if (response.status === 404) {
+            return ok([]);
+          }
+          continue;
+        }
+        const envelope = (await response.json()) as UnisonEnvelopeResponse;
+        const rows: UnisonItemPayload[] = Array.isArray(envelope.data)
+          ? envelope.data
+          : Array.isArray(envelope.results)
+            ? envelope.results
+            : [];
+
+        const candidates: LyricsCandidate[] = [];
+        for (let idx = 0; idx < Math.min(rows.length, 6); idx += 1) {
+          const row = rows[idx]!;
+          const doc = parseProviderPayload(
+            row,
+            {
+              title: row.song || row.title || structured?.title || query,
+              artist: row.artist || structured?.artist || '',
+              album: row.album,
+              durationSec: row.duration ?? durationSec,
+            },
+            'unison',
+          );
+          if (doc && (doc.lines.length > 0 || doc.plainText?.trim())) {
+            candidates.push(
+              buildSearchCandidate(
+                doc,
+                'unison',
+                String(row.id ?? row.videoId ?? idx),
+                'unison',
+                row.duration ?? durationSec,
+              ),
+            );
+          }
+        }
+        return ok(candidates);
+      } catch (error) {
+        if (isTimeoutError(error)) {
+          return err(createAppError('NETWORK_TIMEOUT', 'Unison search timed out.', error));
+        }
+      } finally {
+        cleanup();
+      }
+    }
+
+    return ok([]);
+  }
+}
+
+/**
+ * Hierarchy #2: Better Lyrics Portato (QQ Music word-synced QRC via Better Lyrics).
+ */
+export class BetterLyricsPortatoProvider implements LyricsProvider {
+  readonly name = 'Better Lyrics Portato';
+  readonly source = 'better-lyrics-portato' as const;
+
+  private readonly config: ReturnType<typeof resolveBetterLyricsEnv>;
+
   constructor(options?: BetterLyricsProviderOptions) {
+    this.config = resolveBetterLyricsEnv(options);
+  }
+
+  async getExact(query: LyricsQuery): Promise<Result<LyricsDocument | null>> {
+    return fetchBetterLyricsEndpoint(
+      this.config,
+      '/qq/getLyrics',
+      query,
+      'better-lyrics-portato',
+    );
+  }
+
+  async search(
+    query: string,
+    durationSec?: number,
+    structured?: LyricsStructuredQuery,
+  ): Promise<Result<LyricsCandidate[]>> {
+    const structuredTitle = structured?.title?.trim() ?? '';
+    const structuredArtist = structured?.artist?.trim() ?? '';
+    const split =
+      structuredTitle && structuredArtist
+        ? { title: structuredTitle, artist: structuredArtist }
+        : splitLooseQuery(query);
+    if (!split) {
+      return ok([]);
+    }
+
+    const res = await this.getExact({
+      title: split.title,
+      artist: split.artist,
+      durationSec,
+    });
+    if (!res.ok) {
+      return res;
+    }
+    if (!res.value || res.value.lines.length === 0) {
+      return ok([]);
+    }
+    return ok([
+      buildSearchCandidate(res.value, 'portato', 'qq', 'better-lyrics-portato', durationSec),
+    ]);
+  }
+}
+
+/**
+ * Hierarchy #3: Better Lyrics (Apple Music syllable/word TTML via Better Lyrics).
+ */
+export class BetterLyricsProvider implements LyricsProvider {
+  readonly name = 'Better Lyrics';
+  readonly source = 'better-lyrics' as const;
+
+  private readonly config: ReturnType<typeof resolveBetterLyricsEnv>;
+
+  constructor(options?: BetterLyricsProviderOptions) {
+    this.config = resolveBetterLyricsEnv(options);
+  }
+
+  async getExact(query: LyricsQuery): Promise<Result<LyricsDocument | null>> {
+    return fetchBetterLyricsEndpoint(this.config, '/getLyrics', query, 'better-lyrics');
+  }
+
+  async search(
+    query: string,
+    durationSec?: number,
+    structured?: LyricsStructuredQuery,
+  ): Promise<Result<LyricsCandidate[]>> {
+    const structuredTitle = structured?.title?.trim() ?? '';
+    const structuredArtist = structured?.artist?.trim() ?? '';
+    const split =
+      structuredTitle && structuredArtist
+        ? { title: structuredTitle, artist: structuredArtist }
+        : splitLooseQuery(query);
+    if (!split) {
+      return ok([]);
+    }
+
+    const res = await this.getExact({
+      title: split.title,
+      artist: split.artist,
+      durationSec,
+    });
+    if (!res.ok) {
+      return res;
+    }
+    if (!res.value || res.value.lines.length === 0) {
+      return ok([]);
+    }
+    return ok([
+      buildSearchCandidate(res.value, 'bl', 'ttml', 'better-lyrics', durationSec),
+    ]);
+  }
+}
+
+/**
+ * Hierarchy #4: BiniLyrics (Binimum TTML + LyricsPlus aggregator).
+ */
+export class BiniLyricsProvider implements LyricsProvider {
+  readonly name = 'BiniLyrics';
+  readonly source = 'binilyrics' as const;
+
+  private readonly binimumBaseUrl: string;
+  private readonly lyricsPlusBaseUrl: string;
+  private readonly fetchFn: typeof fetch;
+  private readonly timeoutMs: number;
+
+  constructor(options?: BiniLyricsProviderOptions) {
     const envBinimum =
       typeof import.meta !== 'undefined' && import.meta.env?.VITE_BINIMUM_LYRICS_BASE_URL
         ? String(import.meta.env.VITE_BINIMUM_LYRICS_BASE_URL)
@@ -392,19 +930,9 @@ export class BetterLyricsProvider implements LyricsProvider {
       typeof import.meta !== 'undefined' && import.meta.env?.VITE_LYRICSPLUS_BASE_URL
         ? String(import.meta.env.VITE_LYRICSPLUS_BASE_URL)
         : DEFAULT_LYRICSPLUS_BASE_URL;
-    const envBase =
-      typeof import.meta !== 'undefined' && import.meta.env?.VITE_BETTER_LYRICS_BASE_URL
-        ? String(import.meta.env.VITE_BETTER_LYRICS_BASE_URL)
-        : DEFAULT_BETTER_LYRICS_BASE_URL;
-    const envKey =
-      typeof import.meta !== 'undefined' && import.meta.env?.VITE_BETTER_LYRICS_API_KEY
-        ? String(import.meta.env.VITE_BETTER_LYRICS_API_KEY)
-        : '';
 
     this.binimumBaseUrl = (options?.binimumBaseUrl ?? envBinimum).replace(/\/+$/, '');
     this.lyricsPlusBaseUrl = (options?.lyricsPlusBaseUrl ?? envLyricsPlus).replace(/\/+$/, '');
-    this.baseUrl = (options?.baseUrl ?? envBase).replace(/\/+$/, '');
-    this.apiKey = (options?.apiKey ?? envKey).trim();
     this.fetchFn = options?.fetchFn ?? globalThis.fetch.bind(globalThis);
     this.timeoutMs = options?.timeoutMs ?? REQUEST_TIMEOUT_MS;
   }
@@ -482,7 +1010,7 @@ export class BetterLyricsProvider implements LyricsProvider {
         artist: meta.artist,
         album: meta.album,
         durationSec: meta.durationSec,
-        source: 'better-lyrics',
+        source: 'binilyrics',
       });
     } catch (error) {
       if (isTimeoutError(error)) {
@@ -525,12 +1053,16 @@ export class BetterLyricsProvider implements LyricsProvider {
         return null;
       }
       const payload = (await response.json()) as LyricsPlusResponsePayload;
-      return parseLyricsPlusJson(payload, {
-        title,
-        artist,
-        album: query.album,
-        durationSec: query.durationSec,
-      });
+      return parseLyricsPlusJson(
+        payload,
+        {
+          title,
+          artist,
+          album: query.album,
+          durationSec: query.durationSec,
+        },
+        'binilyrics',
+      );
     } catch (error) {
       if (isTimeoutError(error)) {
         throw error;
@@ -569,60 +1101,6 @@ export class BetterLyricsProvider implements LyricsProvider {
     }
   }
 
-  private async fetchKeyedBetterLyricsApi(query: LyricsQuery): Promise<LyricsDocument | null> {
-    if (!this.apiKey) {
-      return null;
-    }
-    const params = new URLSearchParams({
-      s: query.title.trim(),
-      a: query.artist.trim(),
-    });
-    if (query.album?.trim()) {
-      params.set('album', query.album.trim());
-    }
-    if (typeof query.durationSec === 'number' && Number.isFinite(query.durationSec) && query.durationSec > 0) {
-      params.set('duration', String(Math.round(query.durationSec)));
-    }
-
-    const url = `${this.baseUrl}/getLyrics?${params.toString()}`;
-    const { signal, cleanup } = createTimeoutController(this.timeoutMs);
-    try {
-      const response = await this.fetchFn(url, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json, application/xml, text/plain',
-          'X-API-Key': this.apiKey,
-        },
-        signal,
-      });
-      if (!response.ok) {
-        return null;
-      }
-      const contentType = response.headers.get('content-type') ?? '';
-      if (contentType.includes('xml') || contentType.includes('text/plain')) {
-        const raw = await response.text();
-        return parseProviderPayload(
-          { ttml: raw },
-          { title: query.title, artist: query.artist, album: query.album, durationSec: query.durationSec },
-          'better-lyrics',
-        );
-      }
-      const payload = (await response.json()) as BetterLyricsApiResponse;
-      return parseProviderPayload(
-        payload,
-        { title: query.title, artist: query.artist, album: query.album, durationSec: query.durationSec },
-        'better-lyrics',
-      );
-    } catch (error) {
-      if (isTimeoutError(error)) {
-        throw error;
-      }
-      return null;
-    } finally {
-      cleanup();
-    }
-  }
-
   async getExact(query: LyricsQuery): Promise<Result<LyricsDocument | null>> {
     const title = query.title.trim();
     const artist = query.artist.trim();
@@ -631,13 +1109,12 @@ export class BetterLyricsProvider implements LyricsProvider {
     }
 
     if (isOffline()) {
-      return err(createAppError('NETWORK_OFFLINE', 'Offline mode: cannot reach Better Lyrics API.'));
+      return err(createAppError('NETWORK_OFFLINE', 'Offline mode: cannot reach BiniLyrics.'));
     }
 
     let lineFallback: LyricsDocument | null = null;
     let sawTimeout = false;
 
-    // 1) lrc.red via Binimum (true Apple Music word/syllable TTML)
     try {
       const binimumResults = await this.fetchBinimumResults({
         title,
@@ -646,8 +1123,7 @@ export class BetterLyricsProvider implements LyricsProvider {
         durationSec: query.durationSec,
       });
 
-      const topResults = binimumResults.slice(0, 2);
-      for (const hit of topResults) {
+      for (const hit of binimumResults.slice(0, 2)) {
         if (!hit.lyricsUrl) {
           continue;
         }
@@ -670,7 +1146,6 @@ export class BetterLyricsProvider implements LyricsProvider {
       }
     }
 
-    // 2) LyricsPlus aggregator (Apple / Musixmatch-word / Spotify / LyricsPlus)
     try {
       const lpDoc = await this.fetchLyricsPlus({
         title,
@@ -690,49 +1165,15 @@ export class BetterLyricsProvider implements LyricsProvider {
       }
     }
 
-    // 3) Optional keyed Better Lyrics Go API
-    try {
-      const keyedDoc = await this.fetchKeyedBetterLyricsApi({
-        title,
-        artist,
-        album: query.album,
-        durationSec: query.durationSec,
-      });
-      if (keyedDoc && keyedDoc.isSynced && keyedDoc.lines.length > 0) {
-        if (hasWordTiming(keyedDoc)) {
-          return ok(keyedDoc);
-        }
-        lineFallback ??= keyedDoc;
-      }
-    } catch (error) {
-      if (isTimeoutError(error)) {
-        sawTimeout = true;
-      }
-    }
-
     if (lineFallback) {
       return ok(lineFallback);
     }
 
     if (sawTimeout) {
-      return err(createAppError('NETWORK_TIMEOUT', 'Better Lyrics request timed out.'));
+      return err(createAppError('NETWORK_TIMEOUT', 'BiniLyrics request timed out.'));
     }
 
     return ok(null);
-  }
-
-  private toCandidate(doc: LyricsDocument, suffixId: string, fallbackDuration?: number): LyricsCandidate {
-    const durationSec = doc.durationSec ?? fallbackDuration;
-    return {
-      id: `bl:${suffixId}:${doc.artist.toLowerCase()}::${doc.title.toLowerCase()}`,
-      title: doc.title,
-      artist: doc.artist,
-      ...(doc.album ? { album: doc.album } : {}),
-      ...(durationSec !== undefined ? { durationSec } : {}),
-      isSynced: doc.isSynced,
-      source: 'better-lyrics',
-      document: doc,
-    };
   }
 
   async search(
@@ -741,12 +1182,15 @@ export class BetterLyricsProvider implements LyricsProvider {
     structured?: LyricsStructuredQuery,
   ): Promise<Result<LyricsCandidate[]>> {
     if (isOffline()) {
-      return err(createAppError('NETWORK_OFFLINE', 'Offline mode: cannot reach Better Lyrics API.'));
+      return err(createAppError('NETWORK_OFFLINE', 'Offline mode: cannot reach BiniLyrics.'));
     }
 
     const structuredTitle = structured?.title?.trim() ?? '';
     const structuredArtist = structured?.artist?.trim() ?? '';
-    const split = structuredTitle && structuredArtist ? { title: structuredTitle, artist: structuredArtist } : splitLooseQuery(query);
+    const split =
+      structuredTitle && structuredArtist
+        ? { title: structuredTitle, artist: structuredArtist }
+        : splitLooseQuery(query);
 
     const candidates: LyricsCandidate[] = [];
     const seenKeys = new Set<string>();
@@ -759,7 +1203,7 @@ export class BetterLyricsProvider implements LyricsProvider {
         return;
       }
       seenKeys.add(key);
-      candidates.push(this.toCandidate(doc, idTag, fallbackDuration));
+      candidates.push(buildSearchCandidate(doc, 'bini', idTag, 'binilyrics', fallbackDuration));
     };
 
     try {
@@ -874,7 +1318,7 @@ export class BetterLyricsProvider implements LyricsProvider {
       }
     } catch (error) {
       if (isTimeoutError(error)) {
-        return err(createAppError('NETWORK_TIMEOUT', 'Better Lyrics search timed out.', error));
+        return err(createAppError('NETWORK_TIMEOUT', 'BiniLyrics search timed out.', error));
       }
     }
 
@@ -891,110 +1335,61 @@ export class BetterLyricsProvider implements LyricsProvider {
 }
 
 /**
- * Unison community-synced lyrics provider (`https://unison.betterlyrics.org/lyrics?v=<videoId>`).
- * Strictly keyed by YouTube Video ID as implemented in `better-lyrics/cf-api`.
+ * Hierarchy #6: Better Lyrics Legato (Kugou line-synced LRC via Better Lyrics).
  */
-export class UnisonProvider implements LyricsProvider {
-  readonly name = 'Unison (Better Lyrics)';
-  readonly source = 'unison' as const;
+export class BetterLyricsLegatoProvider implements LyricsProvider {
+  readonly name = 'Better Lyrics Legato';
+  readonly source = 'better-lyrics-legato' as const;
 
-  private readonly baseUrl: string;
-  private readonly fetchFn: typeof fetch;
-  private readonly timeoutMs: number;
+  private readonly config: ReturnType<typeof resolveBetterLyricsEnv>;
 
-  constructor(options?: UnisonProviderOptions) {
-    const envBase =
-      typeof import.meta !== 'undefined' && import.meta.env?.VITE_UNISON_BASE_URL
-        ? String(import.meta.env.VITE_UNISON_BASE_URL)
-        : DEFAULT_UNISON_BASE_URL;
-    this.baseUrl = (options?.baseUrl ?? envBase).replace(/\/+$/, '');
-    this.fetchFn = options?.fetchFn ?? globalThis.fetch.bind(globalThis);
-    this.timeoutMs = options?.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  constructor(options?: BetterLyricsProviderOptions) {
+    this.config = resolveBetterLyricsEnv(options);
   }
 
-  async getByMetadataOrVideo(paramsInput: {
-    videoId?: string;
-    title: string;
-    artist: string;
-    durationSec?: number;
-  }): Promise<Result<LyricsDocument | null>> {
-    if (isOffline()) {
-      return err(createAppError('NETWORK_OFFLINE', 'Offline mode: cannot reach Unison lyrics API.'));
-    }
-
-    const videoId = paramsInput.videoId?.trim();
-    if (!videoId) {
-      return ok(null);
-    }
-
-    const url = `${this.baseUrl}/lyrics?v=${encodeURIComponent(videoId)}`;
-    const { signal, cleanup } = createTimeoutController(this.timeoutMs);
-    try {
-      const response = await this.fetchFn(url, {
-        method: 'GET',
-        headers: { Accept: 'application/json, application/xml, text/plain' },
-        signal,
-      });
-      if (!response.ok) {
-        return ok(null);
-      }
-
-      const contentType = response.headers.get('content-type') ?? '';
-      if (contentType.includes('xml') || contentType.includes('text/plain')) {
-        const raw = await response.text();
-        const doc = parseProviderPayload(
-          { ttml: raw },
-          {
-            title: paramsInput.title,
-            artist: paramsInput.artist,
-            durationSec: paramsInput.durationSec,
-          },
-          'unison',
-        );
-        return ok(doc);
-      }
-
-      const payload = (await response.json()) as UnisonApiResponse;
-      if (payload.format === 'ttml' && typeof payload.lyrics === 'string') {
-        return ok(
-          parseTtml(payload.lyrics, {
-            title: payload.song || payload.title || paramsInput.title,
-            artist: payload.artist || paramsInput.artist,
-            durationSec: payload.duration ?? paramsInput.durationSec,
-            source: 'unison',
-          }),
-        );
-      }
-
-      const doc = parseProviderPayload(
-        payload,
-        {
-          title: paramsInput.title,
-          artist: paramsInput.artist,
-          durationSec: paramsInput.durationSec,
-        },
-        'unison',
-      );
-      return ok(doc);
-    } catch (error) {
-      if (isTimeoutError(error)) {
-        return err(createAppError('NETWORK_TIMEOUT', 'Unison lyrics request timed out.', error));
-      }
-      return ok(null);
-    } finally {
-      cleanup();
-    }
+  async getExact(query: LyricsQuery): Promise<Result<LyricsDocument | null>> {
+    return fetchBetterLyricsEndpoint(
+      this.config,
+      '/kugou/getLyrics',
+      query,
+      'better-lyrics-legato',
+    );
   }
 
-  async getExact(): Promise<Result<LyricsDocument | null>> {
-    // Unison indexes by YouTube videoId (?v=); return null cleanly when only text metadata is supplied.
-    return ok(null);
-  }
+  async search(
+    query: string,
+    durationSec?: number,
+    structured?: LyricsStructuredQuery,
+  ): Promise<Result<LyricsCandidate[]>> {
+    const structuredTitle = structured?.title?.trim() ?? '';
+    const structuredArtist = structured?.artist?.trim() ?? '';
+    const split =
+      structuredTitle && structuredArtist
+        ? { title: structuredTitle, artist: structuredArtist }
+        : splitLooseQuery(query);
+    if (!split) {
+      return ok([]);
+    }
 
-  async search(): Promise<Result<LyricsCandidate[]>> {
-    return ok([]);
+    const res = await this.getExact({
+      title: split.title,
+      artist: split.artist,
+      durationSec,
+    });
+    if (!res.ok) {
+      return res;
+    }
+    if (!res.value || res.value.lines.length === 0) {
+      return ok([]);
+    }
+    return ok([
+      buildSearchCandidate(res.value, 'legato', 'kugou', 'better-lyrics-legato', durationSec),
+    ]);
   }
 }
 
-export const betterLyricsProvider = new BetterLyricsProvider();
 export const unisonProvider = new UnisonProvider();
+export const betterLyricsPortatoProvider = new BetterLyricsPortatoProvider();
+export const betterLyricsProvider = new BetterLyricsProvider();
+export const biniLyricsProvider = new BiniLyricsProvider();
+export const betterLyricsLegatoProvider = new BetterLyricsLegatoProvider();

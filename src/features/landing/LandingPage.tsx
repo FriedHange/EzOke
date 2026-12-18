@@ -62,15 +62,15 @@ const FEATURE_CARDS: readonly FeatureItem[] = [
     id: 'better-lyrics',
     category: 'lyrics',
     title: 'Better Lyrics + Line Fallback',
-    body: 'Pulls word-level TTML and Unison timing with LRCLIB fallback, sweeping syllables accurately or lighting full lines when word tokens are missing.',
-    footer: 'TTML · Unison · LRC',
+    body: 'Sweeps lyrics word by word in time with the music, or smoothly highlights full lines whenever word timing is unavailable.',
+    footer: 'Word & Line Sync',
     icon: <Music4 className="h-5 w-5 text-rose-400 shrink-0" aria-hidden="true" />,
   },
   {
     id: 'nostalgia-stage',
     category: 'lyrics',
     title: 'Nostalgia & Custom Stage',
-    body: 'Switch between Filipino videoke Nostalgia meadow halos, custom video loops, YouTube PiP, and tempo-paced stage motion.',
+    body: 'Switch between Filipino videoke Nostalgia scenes, custom video loops, mini video view, and tempo-paced stage motion.',
     footer: '5 Layouts · 12 Presets',
     icon: <Palette className="h-5 w-5 text-sky shrink-0" aria-hidden="true" />,
   },
@@ -87,7 +87,7 @@ const FEATURE_CARDS: readonly FeatureItem[] = [
     category: 'library',
     title: 'Verified Auto-Songbook',
     body: 'Songs finished from start to end with your tuned lyric offset auto-save into your permanent 100xx songbook while skipped tracks stay out.',
-    footer: 'HITL Verified Tracks',
+    footer: 'Verified Songbook',
     icon: <BookmarkPlus className="h-5 w-5 text-accent-hover shrink-0" aria-hidden="true" />,
   },
   {
@@ -110,7 +110,7 @@ const FEATURE_CARDS: readonly FeatureItem[] = [
     id: 'hybrid-sync',
     category: 'library',
     title: 'Cloud Realtime + Offline LAN',
-    body: 'Syncs via Supabase Realtime online and switches cleanly to local WebSocket relay plus local .kar and -1 folders without internet.',
+    body: 'Syncs online over the cloud and switches smoothly to local Wi-Fi and offline song folders whenever internet drops.',
     footer: 'Online & Offline Sync',
     icon: <WifiOff className="h-5 w-5 text-emerald shrink-0" aria-hidden="true" />,
   },
@@ -356,7 +356,7 @@ export function LandingPage() {
                       <div className="font-mono text-base sm:text-lg font-bold text-accent-hover">
                         Word-sync
                       </div>
-                      <div className="text-xs text-muted mt-0.5">TTML, Unison &amp; LRC lyrics</div>
+                      <div className="text-xs text-muted mt-0.5">Word &amp; line synced lyrics</div>
                     </div>
                     <div>
                       <div className="font-mono text-base sm:text-lg font-bold text-ink">
@@ -368,7 +368,7 @@ export function LandingPage() {
                       <div className="font-mono text-base sm:text-lg font-bold text-sky">
                         LAN + Cloud
                       </div>
-                      <div className="text-xs text-muted mt-0.5">Web PWA &amp; Android APK</div>
+                      <div className="text-xs text-muted mt-0.5">Web &amp; Android App</div>
                     </div>
                   </div>
                 </div>
@@ -558,14 +558,14 @@ export function LandingPage() {
               <div className="rounded-3xl bg-chrome border border-accent/35 p-7 sm:p-11 grid grid-cols-1 md:grid-cols-12 gap-7 items-center">
                 <div className="md:col-span-7 space-y-3">
                   <span className="inline-flex items-center px-3 py-1 rounded-full bg-amber-tint border border-accent/30 font-mono text-xs font-bold text-accent-hover">
-                    WEB PWA &bull; ANDROID APK
+                    WEB APP &bull; ANDROID APP
                   </span>
                   <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-ink text-balance">
                     Put EZoke on your screen tonight.
                   </h2>
                   <p className="text-sm sm:text-base text-muted leading-relaxed text-pretty">
-                    Run it straight in any modern browser over Supabase Realtime, or install the
-                    Capacitor Android app for local folder playback and LAN party sync.
+                    Run it straight in any modern browser, or install the Android app for local
+                    folder playback and offline Wi-Fi party sync.
                   </p>
                 </div>
 
@@ -637,13 +637,12 @@ export function LandingPage() {
             <p className="text-ink font-semibold">Two ways to install</p>
             <p>
               1. Tap <strong className="text-ink">Add to Home screen</strong> or{' '}
-              <strong className="text-ink">Install app</strong> in Chrome on Android for offline PWA
-              playback.
+              <strong className="text-ink">Install app</strong> in Chrome on Android for quick
+              offline playback.
             </p>
             <p>
-              2. Build or sideload the Capacitor Android project inside{' '}
-              <code className="px-1 py-0.5 rounded bg-deck border border-seam text-ink">android/</code> for
-              native LAN WebSocket relay and folder picking.
+              2. Install the Android app package for local Wi-Fi party sync and direct song folder
+              picking.
             </p>
           </div>
 

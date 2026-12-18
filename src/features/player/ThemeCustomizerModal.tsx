@@ -77,7 +77,7 @@ const OUTLINE_STYLES: Array<{ id: LyricOutlineStyle; label: string }> = [
 
 const INTRO_CARD_STYLES: Array<{ id: IntroCardStyle; label: string }> = [
   { id: 'modern', label: 'Modern' },
-  { id: 'nostalgia', label: 'Nostalgia ("Popularized By")' },
+  { id: 'nostalgia', label: 'Nostalgia' },
 ];
 
 const UPCOMING_COLORS: Array<{ id: LyricUpcomingColor; label: string }> = [
@@ -107,7 +107,7 @@ const LYRIC_TRANSITIONS: Array<{ id: LyricTransitionStyle; label: string }> = [
 ];
 
 const INTRO_DELAY_OPTIONS: Array<{ sec: number; label: string }> = [
-  { sec: 0, label: 'Off (0s)' },
+  { sec: 0, label: 'Off' },
   { sec: 2, label: '2s' },
   { sec: 3, label: '3s' },
   { sec: 4, label: '4s' },

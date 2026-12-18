@@ -156,6 +156,9 @@ export function LibraryView({ onPlayTrack, onPlayNextTrack, onEnqueueTrack }: Li
   const setFilter = useLibraryStore((state) => state.setFilter);
 
   const activeTrackId = usePlayerStore((state) => state.activeTrack?.id ?? null);
+  const isSongPlaying = usePlayerStore(
+    (state) => state.activeTrack !== null && state.status !== 'idle' && state.status !== 'ended',
+  );
   const enqueue = useQueueStore((state) => state.enqueue);
   const playNext = useQueueStore((state) => state.playNext);
   const playNow = useQueueStore((state) => state.playNow);
@@ -547,16 +550,55 @@ export function LibraryView({ onPlayTrack, onPlayNextTrack, onEnqueueTrack }: Li
                     </td>
                     <td className="py-3 px-3 whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          onClick={() => void handlePlayNow(track)}
-                          leftIcon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}
-                          aria-label={`Play ${track.title}`}
-                          className="px-2.5 text-xs"
-                        >
-                          Play
-                        </Button>
+                        {isSongPlaying ? (
+                          <>
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => handleEnqueue(track)}
+                              leftIcon={<ListPlus className="h-3.5 w-3.5" aria-hidden="true" />}
+                              aria-label={`Reserve ${track.title}`}
+                              title="Reserve"
+                              className="px-2.5 text-xs"
+                            >
+                              Reserve
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => void handlePlayNow(track)}
+                              leftIcon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}
+                              aria-label={`Play ${track.title} now`}
+                              className="px-2.5 text-xs"
+                            >
+                              Play Now
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => void handlePlayNow(track)}
+                              leftIcon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}
+                              aria-label={`Play ${track.title}`}
+                              className="px-2.5 text-xs"
+                            >
+                              Play
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => handleEnqueue(track)}
+                              leftIcon={<ListPlus className="h-3.5 w-3.5" aria-hidden="true" />}
+                              aria-label={`Reserve ${track.title}`}
+                              title="Reserve"
+                              className="px-2.5 text-xs"
+                            >
+                              Reserve
+                            </Button>
+                          </>
+                        )}
                         <Button
                           variant="secondary"
                           size="sm"
@@ -567,17 +609,6 @@ export function LibraryView({ onPlayTrack, onPlayNextTrack, onEnqueueTrack }: Li
                           className="px-2.5 text-xs"
                         >
                           Next
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => handleEnqueue(track)}
-                          leftIcon={<ListPlus className="h-3.5 w-3.5" aria-hidden="true" />}
-                          aria-label={`Add ${track.title} to queue`}
-                          title="Add to queue"
-                          className="px-2.5 text-xs"
-                        >
-                          Queue
                         </Button>
                         <Button
                           variant="ghost"
@@ -658,16 +689,53 @@ export function LibraryView({ onPlayTrack, onPlayNextTrack, onEnqueueTrack }: Li
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="primary"
-                    size="md"
-                    className="min-h-12 flex-1"
-                    onClick={() => void handlePlayNow(track)}
-                    leftIcon={<Play className="h-4 w-4" aria-hidden="true" />}
-                    aria-label={`Play ${track.title}`}
-                  >
-                    Play Now
-                  </Button>
+                  {isSongPlaying ? (
+                    <>
+                      <Button
+                        variant="primary"
+                        size="md"
+                        className="min-h-12 flex-1"
+                        onClick={() => handleEnqueue(track)}
+                        leftIcon={<ListPlus className="h-4 w-4" aria-hidden="true" />}
+                        aria-label={`Reserve ${track.title}`}
+                      >
+                        Reserve
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        className="min-h-12"
+                        onClick={() => void handlePlayNow(track)}
+                        leftIcon={<Play className="h-4 w-4" aria-hidden="true" />}
+                        aria-label={`Play ${track.title} now`}
+                      >
+                        Play Now
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button
+                        variant="primary"
+                        size="md"
+                        className="min-h-12 flex-1"
+                        onClick={() => void handlePlayNow(track)}
+                        leftIcon={<Play className="h-4 w-4" aria-hidden="true" />}
+                        aria-label={`Play ${track.title}`}
+                      >
+                        Play Now
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        className="min-h-12"
+                        onClick={() => handleEnqueue(track)}
+                        leftIcon={<ListPlus className="h-4 w-4" aria-hidden="true" />}
+                        aria-label={`Reserve ${track.title}`}
+                      >
+                        Reserve
+                      </Button>
+                    </>
+                  )}
                   <Button
                     variant="secondary"
                     size="md"
@@ -677,16 +745,6 @@ export function LibraryView({ onPlayTrack, onPlayNextTrack, onEnqueueTrack }: Li
                     aria-label={`Play ${track.title} next`}
                   >
                     Next
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    className="min-h-12"
-                    onClick={() => handleEnqueue(track)}
-                    leftIcon={<ListPlus className="h-4 w-4" aria-hidden="true" />}
-                    aria-label={`Add ${track.title} to queue`}
-                  >
-                    Queue
                   </Button>
                   <Button
                     variant="danger"

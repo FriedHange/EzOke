@@ -5,6 +5,7 @@ import { storageRepository, type StorageStats } from '@/core/storage/StorageRepo
 import { useLibraryStore } from '@/store/libraryStore';
 import { usePlayerStore } from '@/store/playerStore';
 import { useQueueStore } from '@/store/queueStore';
+import { isOnlineLyricsSource } from '@/types/lyrics';
 import type {
   AppSettings,
   AudioFxSettings,
@@ -409,7 +410,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     const playerState = usePlayerStore.getState();
     const activeDoc = playerState.lyricsDoc;
 
-    if (activeDoc && (activeDoc.source === 'lrclib' || activeDoc.source === 'proxy')) {
+    if (activeDoc && isOnlineLyricsSource(activeDoc.source)) {
       playerState.setLyricsDoc(null);
     }
 

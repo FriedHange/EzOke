@@ -128,7 +128,7 @@ export function SettingsView() {
     setConfirmClearAll(false);
     showToast({
       title: 'All local data cleared',
-      description: 'Imported tracks, blobs, cached lyrics, queue, and settings were reset.',
+      description: 'Imported songs, saved lyrics, queue, and settings were reset.',
       variant: 'info',
     });
   };
@@ -371,7 +371,7 @@ export function SettingsView() {
                   Append &ldquo;karaoke&rdquo; suffix by default
                 </label>
                 <p className="text-xs text-muted">
-                  Prioritize instrumental karaoke videos in Tier 3/4 YouTube fallbacks.
+                  Prioritize instrumental karaoke videos in online search results.
                 </p>
               </div>
               <button
@@ -402,13 +402,13 @@ export function SettingsView() {
             <div className="flex items-center gap-2">
               <Globe className="h-4 w-4 text-emerald" aria-hidden="true" />
               <h2 className="text-base font-semibold text-ink">
-                Self-Hosted Catalog &amp; Offline LAN Relay
+                Custom Catalog &amp; Offline Wi-Fi
               </h2>
             </div>
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="setting-self-hosted-url" className="text-xs font-medium text-muted">
-                Self-Hosted -1 Catalog URL (JSON index)
+                Custom -1 Song Catalog URL
               </label>
               <input
                 id="setting-self-hosted-url"
@@ -422,7 +422,7 @@ export function SettingsView() {
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="setting-lan-relay-url" className="text-xs font-medium text-muted">
-                Offline LAN WebSocket Relay URL
+                Offline Wi-Fi Server URL
               </label>
               <input
                 id="setting-lan-relay-url"
@@ -548,7 +548,7 @@ export function SettingsView() {
       <ConfirmDialog
         open={confirmClearLyrics}
         title="Clear cached online lyrics?"
-        description="This removes lyrics downloaded from LRCLIB or proxy providers. Imported local .lrc files and manual sync edits remain untouched."
+        description="This removes downloaded online lyrics. Imported local lyric files and your manual sync edits will stay saved."
         confirmLabel="Clear cached lyrics"
         variant="primary"
         loading={isClearing}
@@ -559,7 +559,7 @@ export function SettingsView() {
       <ConfirmDialog
         open={confirmClearAll}
         title="Delete all local library data?"
-        description="This permanently deletes all imported audio/video blobs, tracks, saved lyrics, queue items, and preferences from this browser."
+        description="This permanently deletes all imported songs, saved lyrics, queue items, and preferences from this device."
         confirmLabel="Delete everything"
         variant="danger"
         loading={isClearing}

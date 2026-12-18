@@ -166,7 +166,7 @@ function LyricsSearchModalContent({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title="Find lyrics"
-      description="Search Better Lyrics (word/syllable sync) and LRCLIB, then cache offline for this track."
+      description="Search synced lyrics and save them for this song."
       size="xl"
       footer={
         <>
@@ -239,7 +239,7 @@ function LyricsSearchModalContent({ onClose }: { onClose: () => void }) {
               type="text"
               value={artist}
               onChange={(event) => setArtist(event.target.value)}
-              placeholder="Artist name (optional)"
+              placeholder="Artist name"
               className="min-h-12 lg:min-h-10 rounded-lg border border-seam bg-canvas px-3 text-base sm:text-sm text-ink placeholder:text-muted/70"
             />
           </div>
@@ -293,7 +293,7 @@ function LyricsSearchModalContent({ onClose }: { onClose: () => void }) {
                   onClick={() => setSameDurationOnly((prev) => !prev)}
                   leftIcon={<Clock className="h-3.5 w-3.5" aria-hidden="true" />}
                 >
-                  Same duration (±5s)
+                  Same length
                 </Button>
                 <span className="text-xs text-muted kf-tabular">
                   Track length: {formatTimeMs(trackDurationMs)} · Showing {visibleCandidates.length}/
@@ -337,14 +337,6 @@ function LyricsSearchModalContent({ onClose }: { onClose: () => void }) {
                     const hasWordSync = candidate.document.lines.some(
                       (line) => Array.isArray(line.words) && line.words.length > 0,
                     );
-                    const sourceLabel =
-                      candidate.source === 'better-lyrics'
-                        ? 'Better Lyrics'
-                        : candidate.source === 'unison'
-                          ? 'Unison'
-                          : candidate.source === 'lrclib'
-                            ? 'LRCLIB'
-                            : candidate.source;
                     return (
                       <button
                         key={candidate.id}
@@ -364,7 +356,6 @@ function LyricsSearchModalContent({ onClose }: { onClose: () => void }) {
                             {candidate.title || 'Untitled'}
                           </span>
                           <div className="flex items-center gap-1 shrink-0">
-                            <Badge variant="neutral">{sourceLabel}</Badge>
                             {autoOffsetMs !== 0 && (
                               <Badge variant="sky" mono>
                                 {autoOffsetMs < 0
@@ -386,7 +377,7 @@ function LyricsSearchModalContent({ onClose }: { onClose: () => void }) {
                             {candidate.durationSec !== undefined
                               ? formatTimeMs(candidate.durationSec * 1000)
                               : '--:--'}
-                            {durationDelta ? ` (${durationDelta})` : ''}
+                            {durationDelta ? ` · ${durationDelta}` : ''}
                           </span>
                         </div>
                       </button>

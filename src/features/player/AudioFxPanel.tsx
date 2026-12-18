@@ -109,7 +109,7 @@ export function AudioFxPanel({ onClose }: AudioFxPanelProps) {
           <h2 className="text-sm font-semibold text-ink truncate">Audio FX &amp; Mic Mixer</h2>
           {activeTrack && (
             <Badge variant={supportsAudioDsp ? 'emerald' : 'neutral'}>
-              {supportsAudioDsp ? 'Local DSP active' : 'YouTube isolated'}
+              {supportsAudioDsp ? 'Effects active' : 'YouTube audio'}
             </Badge>
           )}
         </div>

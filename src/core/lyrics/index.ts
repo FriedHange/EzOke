@@ -1,4 +1,5 @@
 export { parseLrc, serializeLrc, type ParseLrcOptions } from './lrcParser';
+export { parseQrc, type ParseQrcOptions } from './qrcParser';
 export { parseTtml, parseTtmlTimestampMs, type ParseTtmlOptions } from './ttmlParser';
 export {
   stripParentheticalsFromDocument,
@@ -30,12 +31,19 @@ export {
 } from './sweepTiming';
 export type { LyricsCandidate, LyricsProvider, LyricsQuery, LyricsStructuredQuery } from './LyricsProvider';
 export {
+  BetterLyricsLegatoProvider,
+  betterLyricsLegatoProvider,
+  BetterLyricsPortatoProvider,
+  betterLyricsPortatoProvider,
   BetterLyricsProvider,
   betterLyricsProvider,
+  BiniLyricsProvider,
+  biniLyricsProvider,
   parseLyricsPlusJson,
   UnisonProvider,
   unisonProvider,
   type BetterLyricsProviderOptions,
+  type BiniLyricsProviderOptions,
   type LyricsPlusLineItem,
   type LyricsPlusResponsePayload,
   type LyricsPlusSyllabusItem,

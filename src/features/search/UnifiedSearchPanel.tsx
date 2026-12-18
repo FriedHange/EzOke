@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   BookmarkCheck,
   BookmarkPlus,
@@ -52,6 +52,8 @@ export interface UnifiedSearchPanelProps {
   showSingerInput?: boolean;
   singerNameOverride?: string;
   compact?: boolean;
+  initialQuery?: string;
+  autoSearch?: boolean;
 }
 
 function TierSourceBadge({ item }: { item: UnifiedSearchResultItem }) {
@@ -73,13 +75,13 @@ function TierSourceBadge({ item }: { item: UnifiedSearchResultItem }) {
   if (track.sourceType === 'youtube-pip') {
     return (
       <Badge variant="sky" icon={<Tv className="h-3 w-3" aria-hidden="true" />}>
-        YT PiP
+        YouTube
       </Badge>
     );
   }
   return (
     <Badge variant="sky" icon={<Tv className="h-3 w-3" aria-hidden="true" />}>
-      YT Video
+      YouTube
     </Badge>
   );
 }
@@ -87,6 +89,7 @@ function TierSourceBadge({ item }: { item: UnifiedSearchResultItem }) {
 interface SearchResultCardProps {
   item: UnifiedSearchResultItem;
   isClientMode: boolean;
+  isSongPlaying: boolean;
   canFirstReserve: boolean;
   savedSongCode?: string;
   onSaveToSongbook?: (item: UnifiedSearchResultItem) => void;
@@ -99,6 +102,7 @@ interface SearchResultCardProps {
 function SearchResultCard({
   item,
   isClientMode,
+  isSongPlaying,
   canFirstReserve,
   savedSongCode,
   onSaveToSongbook,
@@ -213,39 +217,79 @@ function SearchResultCard({
           </div>
         ) : (
           <div className="mt-auto flex flex-col gap-2 pt-1">
-            <Button
-              variant="primary"
-              size="md"
-              fullWidth
-              onClick={() => onPlayNow(item)}
-              leftIcon={<Play className="h-4 w-4" aria-hidden="true" />}
-              aria-label={`Play ${track.title} now`}
-              className="min-h-12 lg:min-h-10"
-            >
-              Play Now
-            </Button>
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => onPlayNext(item)}
-                leftIcon={<CornerDownRight className="h-3.5 w-3.5" aria-hidden="true" />}
-                aria-label={`Play ${track.title} next`}
-                className="min-h-12 lg:min-h-9"
-              >
-                Play Next
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => onEnqueue(item)}
-                leftIcon={<ListPlus className="h-3.5 w-3.5" aria-hidden="true" />}
-                aria-label={`Add ${track.title} to queue`}
-                className="min-h-12 lg:min-h-9"
-              >
-                Add to Queue
-              </Button>
-            </div>
+            {isSongPlaying ? (
+              <>
+                <Button
+                  variant="primary"
+                  size="md"
+                  fullWidth
+                  onClick={() => onEnqueue(item)}
+                  leftIcon={<ListPlus className="h-4 w-4" aria-hidden="true" />}
+                  aria-label={`Reserve ${track.title}`}
+                  className="min-h-12 lg:min-h-10"
+                >
+                  Reserve
+                </Button>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onPlayNow(item)}
+                    leftIcon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}
+                    aria-label={`Play ${track.title} now`}
+                    className="min-h-12 lg:min-h-9"
+                  >
+                    Play Now
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onPlayNext(item)}
+                    leftIcon={<CornerDownRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                    aria-label={`Play ${track.title} next`}
+                    className="min-h-12 lg:min-h-9"
+                  >
+                    Play Next
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <Button
+                  variant="primary"
+                  size="md"
+                  fullWidth
+                  onClick={() => onPlayNow(item)}
+                  leftIcon={<Play className="h-4 w-4" aria-hidden="true" />}
+                  aria-label={`Play ${track.title} now`}
+                  className="min-h-12 lg:min-h-10"
+                >
+                  Play Now
+                </Button>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onPlayNext(item)}
+                    leftIcon={<CornerDownRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                    aria-label={`Play ${track.title} next`}
+                    className="min-h-12 lg:min-h-9"
+                  >
+                    Play Next
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onEnqueue(item)}
+                    leftIcon={<ListPlus className="h-3.5 w-3.5" aria-hidden="true" />}
+                    aria-label={`Reserve ${track.title}`}
+                    className="min-h-12 lg:min-h-9"
+                  >
+                    Reserve
+                  </Button>
+                </div>
+              </>
+            )}
             {item.tier !== 1 && onSaveToSongbook && (
               <Button
                 variant="ghost"
@@ -262,7 +306,7 @@ function SearchResultCard({
                 aria-label={`Save ${track.title} to songbook`}
                 className="min-h-10 lg:min-h-8"
               >
-                {savedSongCode ? `In Songbook (#${savedSongCode})` : 'Save to Songbook'}
+                {savedSongCode ? `In Songbook #${savedSongCode}` : 'Save to Songbook'}
               </Button>
             )}
           </div>
@@ -284,10 +328,15 @@ export function UnifiedSearchPanel({
   showSingerInput = true,
   singerNameOverride,
   compact = false,
+  initialQuery = '',
+  autoSearch = false,
 }: UnifiedSearchPanelProps) {
   const libraryTracks = useLibraryStore((state) => state.tracks);
   const saveOnlineTrackToSongbook = useLibraryStore((state) => state.saveOnlineTrackToSongbook);
   const selfHostedCatalogUrl = useSettingsStore((state) => state.selfHostedCatalogUrl);
+  const isSongPlaying = usePlayerStore(
+    (state) => state.activeTrack !== null && state.status !== 'idle' && state.status !== 'ended',
+  );
   const enqueue = useQueueStore((state) => state.enqueue);
   const playNext = useQueueStore((state) => state.playNext);
   const playNow = useQueueStore((state) => state.playNow);
@@ -312,7 +361,8 @@ export function UnifiedSearchPanel({
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
+  const lastAutoSearchRef = useRef<string | null>(null);
   const [singerName, setSingerName] = useState('');
   const [response, setResponse] = useState<UnifiedSearchResponse | null>(null);
   const [isSearching, setIsSearching] = useState(false);
@@ -349,6 +399,18 @@ export function UnifiedSearchPanel({
     setIsSearching(false);
     setResponse(result);
   };
+
+  useEffect(() => {
+    const trimmed = initialQuery.trim();
+    if (!trimmed) {
+      return;
+    }
+    setQuery(trimmed);
+    if (autoSearch && lastAutoSearchRef.current !== trimmed) {
+      lastAutoSearchRef.current = trimmed;
+      void executeSearch(trimmed);
+    }
+  }, [initialQuery, autoSearch]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -475,7 +537,9 @@ export function UnifiedSearchPanel({
 
   const handleDirectYouTubeSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    void handleDirectYouTubeAction(isClientMode ? 'reserve-normal' : 'play-now');
+    void handleDirectYouTubeAction(
+      isClientMode ? 'reserve-normal' : isSongPlaying ? 'enqueue' : 'play-now',
+    );
   };
 
   const gridClass = compact
@@ -552,8 +616,8 @@ export function UnifiedSearchPanel({
                 type="text"
                 value={singerName}
                 onChange={(event) => setSingerName(event.target.value)}
-                placeholder="Singer name (optional)"
-                aria-label="Singer name (optional)"
+                placeholder="Singer name"
+                aria-label="Singer name"
                 className="w-full min-h-12 lg:min-h-10 rounded-lg border border-seam bg-deck pl-10 pr-3 py-2 text-base lg:text-sm text-ink placeholder:text-muted focus:border-accent"
               />
             </div>
@@ -582,7 +646,7 @@ export function UnifiedSearchPanel({
           {tier1Items.length > 0 && (
             <section aria-label="Local songbook matches" className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-ink">Tier 1 — Host Local Songbook</h2>
+                <h2 className="text-sm font-semibold text-ink">Host Songbook</h2>
                 <Badge variant="emerald" mono>
                   {tier1Items.length}
                 </Badge>
@@ -593,6 +657,7 @@ export function UnifiedSearchPanel({
                     key={`t1-${item.track.id}`}
                     item={item}
                     isClientMode={isClientMode}
+                        isSongPlaying={isSongPlaying}
                     canFirstReserve={canFirstReserve}
                     onPlayNow={(selected) => void handlePlayNow(selected)}
                     onPlayNext={handlePlayNext}
@@ -625,6 +690,7 @@ export function UnifiedSearchPanel({
                       key={`t2-${item.track.id}`}
                       item={item}
                       isClientMode={isClientMode}
+                        isSongPlaying={isSongPlaying}
                       canFirstReserve={canFirstReserve}
                       savedSongCode={findSavedSongCode(item.track)}
                       onSaveToSongbook={(selected) => void handleSaveOnlineToSongbook(selected)}
@@ -655,7 +721,7 @@ export function UnifiedSearchPanel({
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <Tv className="h-4 w-4 text-sky shrink-0" aria-hidden="true" />
             <h2 className="text-sm font-semibold text-ink">
-              Online Karaoke Search (YouTube + Auto-Matched App Lyrics)
+              Online Karaoke Search
             </h2>
           </div>
           {response && (
@@ -674,10 +740,10 @@ export function UnifiedSearchPanel({
             <div className="flex items-center gap-2">
               <Link2 className="h-4 w-4 text-sky shrink-0" aria-hidden="true" />
               <h3 className="text-xs sm:text-sm font-semibold text-ink">
-                Paste YouTube Link or Video ID (Works without API Key)
+                Paste YouTube Link or Video ID
               </h3>
             </div>
-            <Badge variant="sky">No API Key Needed</Badge>
+            <Badge variant="sky">Direct Link</Badge>
           </div>
 
           <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
@@ -716,7 +782,7 @@ export function UnifiedSearchPanel({
                     : 'text-muted hover:text-ink'
                 }`}
               >
-                Auto (App Lyrics -&gt; Video)
+                Auto Lyrics &amp; Video
               </button>
               <button
                 type="button"
@@ -766,16 +832,53 @@ export function UnifiedSearchPanel({
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="submit"
-                variant="primary"
-                loading={ytUrlLoading}
-                disabled={!ytUrlInput.trim() || ytUrlLoading}
-                leftIcon={<Play className="h-4 w-4" aria-hidden="true" />}
-                className="min-h-12 lg:min-h-10 flex-1 sm:flex-initial"
-              >
-                Play Now
-              </Button>
+              {isSongPlaying ? (
+                <>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    loading={ytUrlLoading}
+                    disabled={!ytUrlInput.trim() || ytUrlLoading}
+                    leftIcon={<ListPlus className="h-4 w-4" aria-hidden="true" />}
+                    className="min-h-12 lg:min-h-10 flex-1 sm:flex-initial"
+                  >
+                    Reserve
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={!ytUrlInput.trim() || ytUrlLoading}
+                    leftIcon={<Play className="h-4 w-4" aria-hidden="true" />}
+                    onClick={() => void handleDirectYouTubeAction('play-now')}
+                    className="min-h-12 lg:min-h-10"
+                  >
+                    Play Now
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    loading={ytUrlLoading}
+                    disabled={!ytUrlInput.trim() || ytUrlLoading}
+                    leftIcon={<Play className="h-4 w-4" aria-hidden="true" />}
+                    className="min-h-12 lg:min-h-10 flex-1 sm:flex-initial"
+                  >
+                    Play Now
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={!ytUrlInput.trim() || ytUrlLoading}
+                    leftIcon={<ListPlus className="h-4 w-4" aria-hidden="true" />}
+                    onClick={() => void handleDirectYouTubeAction('enqueue')}
+                    className="min-h-12 lg:min-h-10"
+                  >
+                    Reserve
+                  </Button>
+                </>
+              )}
               <Button
                 type="button"
                 variant="secondary"
@@ -785,16 +888,6 @@ export function UnifiedSearchPanel({
                 className="min-h-12 lg:min-h-10"
               >
                 Play Next
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={!ytUrlInput.trim() || ytUrlLoading}
-                leftIcon={<ListPlus className="h-4 w-4" aria-hidden="true" />}
-                onClick={() => void handleDirectYouTubeAction('enqueue')}
-                className="min-h-12 lg:min-h-10"
-              >
-                Add to Queue
               </Button>
               <Button
                 type="button"
@@ -814,15 +907,15 @@ export function UnifiedSearchPanel({
           !isYouTubeConfigured || ytError?.code === 'VALIDATION_ERROR' ? (
             <EmptyState
               icon={<KeyRound className="h-5 w-5" />}
-              title="YouTube search requires an API key"
-              description="Add VITE_YOUTUBE_API_KEY in .env with YouTube Data API v3 enabled to search tracks by keyword, or paste any YouTube URL above."
+              title="Online keyword search unavailable"
+              description="Keyword search is not set up on this host yet. You can still paste any YouTube link directly above."
             />
           ) : ytError ? (
             <EmptyState
               variant="error"
               icon={<Tv className="h-5 w-5" />}
               title="YouTube search failed"
-              description={`${ytError.message} Verify YouTube Data API v3 is enabled with valid HTTP referrer restrictions, or paste any YouTube link directly above.`}
+              description="Could not load online search results right now. Try again in a moment or paste any YouTube link directly above."
             />
           ) : youtubeCount === 0 ? (
             <p className="text-sm text-muted">
@@ -846,6 +939,7 @@ export function UnifiedSearchPanel({
                         key={`t3-${item.track.id}`}
                         item={item}
                         isClientMode={isClientMode}
+                        isSongPlaying={isSongPlaying}
                         canFirstReserve={canFirstReserve}
                         savedSongCode={findSavedSongCode(item.track)}
                         onSaveToSongbook={(selected) => void handleSaveOnlineToSongbook(selected)}
@@ -875,6 +969,7 @@ export function UnifiedSearchPanel({
                         key={`t4-${item.track.id}`}
                         item={item}
                         isClientMode={isClientMode}
+                        isSongPlaying={isSongPlaying}
                         canFirstReserve={canFirstReserve}
                         savedSongCode={findSavedSongCode(item.track)}
                         onSaveToSongbook={(selected) => void handleSaveOnlineToSongbook(selected)}

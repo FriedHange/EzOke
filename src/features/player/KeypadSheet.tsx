@@ -23,7 +23,7 @@ function formatSourceLabel(sourceType: MediaSourceType): string {
     case 'local-video':
       return 'Video';
     case 'youtube-pip':
-      return 'YT PiP';
+      return 'YouTube';
     case 'youtube-video':
       return 'YT Video';
     default:
@@ -127,7 +127,7 @@ export function KeypadSheet({ open, onClose, onOpenSongbook }: KeypadSheetProps)
           <div className="min-h-10 flex items-center justify-between gap-2">
             {code.length < MAX_CODE_LENGTH ? (
               <p className="text-xs text-muted">
-                Tap a 5-digit code from the Songbook (for example, 10001).
+                Tap a 5-digit code from the Songbook, such as 10001.
               </p>
             ) : matchedTrack ? (
               <div className="min-w-0 flex-1">
@@ -210,7 +210,7 @@ export function KeypadSheet({ open, onClose, onOpenSongbook }: KeypadSheetProps)
             size="md"
             disabled={!matchedTrack}
             onClick={() => handleReserve('first')}
-            aria-label="Play 1st (reserve next)"
+            aria-label="Play next"
             leftIcon={<CornerDownRight className="h-4 w-4 shrink-0" aria-hidden="true" />}
             className="min-h-12 px-3 text-sm whitespace-nowrap"
           >

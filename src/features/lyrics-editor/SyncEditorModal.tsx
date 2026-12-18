@@ -325,7 +325,7 @@ function SyncEditorModalContent({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title="Sync editor"
-      description="Tap timestamps in real time as the track plays or edit raw LRC tags directly."
+      description="Tap lines in real time as the song plays or edit timed lyrics text directly."
       size="xl"
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-2.5">
@@ -385,7 +385,7 @@ function SyncEditorModalContent({ onClose }: { onClose: () => void }) {
                   : 'text-muted kf-hover-surface',
               ].join(' ')}
             >
-              Raw LRC
+              Lyrics Text
             </button>
           </div>
 
@@ -498,7 +498,7 @@ function SyncEditorModalContent({ onClose }: { onClose: () => void }) {
                     onClick={handleTapNextLine}
                     leftIcon={<Stamp className="h-4 w-4" aria-hidden="true" />}
                   >
-                    Tap Next Line (Space)
+                    Tap Next Line
                   </Button>
                   <Button
                     variant="secondary"
@@ -563,7 +563,7 @@ function SyncEditorModalContent({ onClose }: { onClose: () => void }) {
         {tab === 'raw' && (
           <div className="flex flex-col gap-2">
             <label htmlFor="raw-lrc-textarea" className="text-xs font-medium text-muted">
-              Raw LRC / Enhanced LRC source
+              Timed lyrics text
             </label>
             <textarea
               id="raw-lrc-textarea"

@@ -1,4 +1,4 @@
-import type { LyricsDocument } from '@/types/lyrics';
+import { isOnlineLyricsSource, type LyricsDocument } from '@/types/lyrics';
 import { getTrackYouTubeUrl, type Track } from '@/types/track';
 import {
   db,
@@ -233,6 +233,18 @@ export class DexieStorageRepository implements StorageRepository {
 
   async saveLyrics(doc: LyricsDocument): Promise<void> {
     await this.database.transaction('rw', this.database.lyrics, this.database.tracks, async () => {
+      if (doc.trackId) {
+        const existingForTrack = await this.database.lyrics
+          .where('trackId')
+          .equals(doc.trackId)
+          .toArray();
+        const staleIds = existingForTrack
+          .filter((entry) => entry.id !== doc.id)
+          .map((entry) => entry.id);
+        if (staleIds.length > 0) {
+          await this.database.lyrics.bulkDelete(staleIds);
+        }
+      }
       await this.database.lyrics.put(doc);
       if (doc.trackId) {
         await this.database.tracks.update(doc.trackId, { lyricsId: doc.id });
@@ -308,7 +320,7 @@ export class DexieStorageRepository implements StorageRepository {
       this.database.tracks.count(),
       this.database.lyrics.count(),
       this.database.lyrics
-        .filter((doc) => doc.source === 'lrclib' || doc.source === 'proxy')
+        .filter((doc) => isOnlineLyricsSource(doc.source))
         .count(),
     ]);
 
@@ -347,7 +359,7 @@ export class DexieStorageRepository implements StorageRepository {
   async clearCachedLyrics(): Promise<number> {
     return this.database.transaction('rw', this.database.lyrics, this.database.tracks, async () => {
       const cachedDocs = await this.database.lyrics
-        .filter((doc) => doc.source === 'lrclib' || doc.source === 'proxy')
+        .filter((doc) => isOnlineLyricsSource(doc.source))
         .toArray();
 
       if (cachedDocs.length === 0) {

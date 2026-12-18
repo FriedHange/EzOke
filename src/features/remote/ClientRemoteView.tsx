@@ -63,7 +63,7 @@ function CatalogSourceBadge({ sourceType }: { sourceType: TrackSummary['sourceTy
   if (isYouTubeSource(sourceType)) {
     return (
       <Badge variant="sky" icon={<Tv className="h-3 w-3" aria-hidden="true" />}>
-        {sourceType === 'youtube-pip' ? 'YT PiP' : 'YT Video'}
+        'YouTube'
       </Badge>
     );
   }
@@ -120,6 +120,8 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<ClientTab>('songbook');
   const [catalogQuery, setCatalogQuery] = useState('');
+  const [onlineInitialQuery, setOnlineInitialQuery] = useState('');
+  const [onlineAutoSearch, setOnlineAutoSearch] = useState(false);
   const [prevCatalogQuery, setPrevCatalogQuery] = useState('');
   const [visibleCatalogCount, setVisibleCatalogCount] = useState(60);
   const [bundledCatalog, setBundledCatalog] = useState<TrackSummary[]>([]);
@@ -436,7 +438,7 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
                   >
                     <div className="flex flex-col gap-1.5">
                       <label htmlFor="kf-join-room-id" className="text-xs font-medium text-muted">
-                        Room ID (8 characters)
+                        Room ID
                       </label>
                       <input
                         id="kf-join-room-id"
@@ -534,7 +536,7 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
                   {joinMode === 'lan' && (
                     <div className="flex flex-col gap-1.5">
                       <label htmlFor="kf-join-lan-url" className="text-xs font-medium text-muted">
-                        LAN Relay URL (optional)
+                        Local Wi-Fi Server URL
                       </label>
                       <input
                         id="kf-join-lan-url"
@@ -714,7 +716,12 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
                   <Button
                     variant="secondary"
                     className="min-h-12"
-                    onClick={() => setActiveTab('search')}
+                    onClick={() => {
+                      const trimmed = catalogQuery.trim();
+                      setOnlineInitialQuery(trimmed);
+                      setOnlineAutoSearch(trimmed.length > 0);
+                      setActiveTab('search');
+                    }}
                   >
                     Search online
                   </Button>
@@ -790,7 +797,7 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
                     onClick={() => setVisibleCatalogCount((prev) => prev + 60)}
                     className="min-h-12 w-full"
                   >
-                    Load more songs ({filteredCatalog.length - visibleCatalog.length} remaining)
+                    Load more songs · {filteredCatalog.length - visibleCatalog.length} more
                   </Button>
                 )}
               </div>
@@ -806,6 +813,8 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
               showSingerInput={false}
               localTracksOverride={[]}
               canFirstReserve={clientRole === 'cohost'}
+              initialQuery={onlineInitialQuery}
+              autoSearch={onlineAutoSearch}
               onReserveTrack={(track, priority) => void handleReserve(track, priority)}
               onJumpToLibrary={() => setActiveTab('songbook')}
             />
@@ -873,7 +882,14 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
 
         <button
           type="button"
-          onClick={() => setActiveTab('search')}
+          onClick={() => {
+            const trimmed = catalogQuery.trim();
+            const noResults =
+              activeTab === 'songbook' && filteredCatalog.length === 0 && trimmed.length > 0;
+            setOnlineInitialQuery(noResults ? trimmed : '');
+            setOnlineAutoSearch(noResults);
+            setActiveTab('search');
+          }}
           aria-current={activeTab === 'search' ? 'page' : undefined}
           className={[
             'flex-1 lg:flex-none min-h-14 lg:min-h-11 flex flex-col lg:flex-row items-center justify-center lg:justify-start gap-1 lg:gap-3 lg:px-3.5 lg:rounded-xl text-xs lg:text-sm font-medium kf-control kf-pressable',
@@ -898,7 +914,7 @@ export function ClientRemoteView({ initialRoomId, initialJoinSecret }: ClientRem
           ].join(' ')}
         >
           <ListMusic className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span>Queue ({queueItems.length})</span>
+          <span>Queue · {queueItems.length}</span>
         </button>
 
         <button

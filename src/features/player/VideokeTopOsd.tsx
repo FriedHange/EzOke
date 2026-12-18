@@ -35,7 +35,7 @@ function sourceBadgeMeta(sourceType: MediaSourceType): {
     case 'local-video':
       return { label: 'Local Video', variant: 'accent' };
     case 'youtube-pip':
-      return { label: 'YT PiP', variant: 'sky' };
+      return { label: 'YouTube', variant: 'sky' };
     case 'youtube-video':
       return { label: 'YT Video', variant: 'sky' };
     default:
@@ -99,7 +99,7 @@ export function VideokeTopOsd({
             <button
               type="button"
               onClick={onOpenQueue}
-              aria-label={`Open reserved queue (${upcomingItems.length} upcoming)`}
+              aria-label={`Open reserved queue, ${upcomingItems.length} upcoming`}
               className="inline-flex items-center gap-1 shrink-0 min-h-11 px-1 kf-control kf-pressable"
             >
               <Badge variant="neutral" mono className="shrink-0 max-w-28 truncate">
@@ -199,12 +199,12 @@ export function VideokeTopOsd({
             <button
               type="button"
               onClick={onOpenQueue}
-              aria-label={`Reserved queue (${upcomingItems.length} upcoming)`}
+              aria-label={`Reserved queue, ${upcomingItems.length} upcoming`}
               className="flex flex-col items-end text-right rounded-lg border border-seam/70 bg-chrome/75 px-3 py-1.5 kf-control kf-hover-deck max-w-xl xl:max-w-2xl 2xl:max-w-4xl min-w-0"
             >
               <div className="flex flex-wrap items-center justify-end gap-1.5 max-w-full">
                 <span className="text-xs text-accent font-medium shrink-0">
-                  Reserved ({upcomingItems.length}):
+                  Reserved · {upcomingItems.length}:
                 </span>
                 {reservedStrip.map((item, idx) => {
                   const primaryLabel = hasDisplayableSongCode(item.track.songCode)

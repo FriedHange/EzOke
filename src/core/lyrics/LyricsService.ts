@@ -1,10 +1,16 @@
 import { storageRepository, type StorageRepository } from '@/core/storage/StorageRepository';
 import { createAppError, err, ok, type Result } from '@/types/result';
-import type { LyricsDocument } from '@/types/lyrics';
+import { LYRICS_SOURCE_PRIORITY, type LyricsDocument } from '@/types/lyrics';
 import { isYouTubeSource, type Track } from '@/types/track';
 import {
+  betterLyricsLegatoProvider,
+  BetterLyricsLegatoProvider,
+  betterLyricsPortatoProvider,
+  BetterLyricsPortatoProvider,
   betterLyricsProvider,
   BetterLyricsProvider,
+  biniLyricsProvider,
+  BiniLyricsProvider,
   unisonProvider,
   UnisonProvider,
 } from './BetterLyricsProvider';
@@ -22,10 +28,19 @@ export interface ResolveLyricsOptions {
 
 export interface LyricsServiceDependencies {
   storage?: StorageRepository;
-  betterLyrics?: BetterLyricsProvider | null;
   unison?: UnisonProvider | null;
+  portato?: BetterLyricsPortatoProvider | null;
+  betterLyrics?: BetterLyricsProvider | null;
+  biniLyrics?: BiniLyricsProvider | null;
   lrclib?: LrclibProvider;
+  legato?: BetterLyricsLegatoProvider | null;
   proxy?: ProxyLyricsProvider;
+}
+
+interface QueryAttempt {
+  title: string;
+  artist: string;
+  album?: string;
 }
 
 const GENERIC_ARTIST_NAMES = new Set(['local file', 'unknown', 'unknown artist', 'youtube', '']);
@@ -38,40 +53,144 @@ function hasWordTiming(doc: LyricsDocument): boolean {
   return doc.lines.some((line) => Array.isArray(line.words) && line.words.length > 0);
 }
 
+function hasUsableLines(doc: LyricsDocument | null | undefined): doc is LyricsDocument {
+  return Boolean(doc && doc.lines.length > 0);
+}
+
 export class LyricsService {
   private readonly storage: StorageRepository;
-  private readonly betterLyrics: BetterLyricsProvider | null;
   private readonly unison: UnisonProvider | null;
+  private readonly portato: BetterLyricsPortatoProvider | null;
+  private readonly betterLyrics: BetterLyricsProvider | null;
+  private readonly biniLyrics: BiniLyricsProvider | null;
   private readonly lrclib: LrclibProvider;
+  private readonly legato: BetterLyricsLegatoProvider | null;
   private readonly proxy: ProxyLyricsProvider;
 
   constructor(deps?: LyricsServiceDependencies) {
     this.storage = deps?.storage ?? storageRepository;
-    // Enable Better Lyrics TTML & Unison by default on the app singleton, while preserving
+    // Enable the full 6-source hierarchy by default on the app singleton, while preserving
     // isolated unit tests that inject only lrclib/proxy mocks.
     const useDefaultRemoteProviders = deps === undefined;
-    this.betterLyrics =
-      deps?.betterLyrics !== undefined
-        ? deps.betterLyrics
-        : useDefaultRemoteProviders
-          ? betterLyricsProvider
-          : null;
     this.unison =
       deps?.unison !== undefined
         ? deps.unison
         : useDefaultRemoteProviders
           ? unisonProvider
           : null;
+    this.portato =
+      deps?.portato !== undefined
+        ? deps.portato
+        : useDefaultRemoteProviders
+          ? betterLyricsPortatoProvider
+          : null;
+    this.betterLyrics =
+      deps?.betterLyrics !== undefined
+        ? deps.betterLyrics
+        : useDefaultRemoteProviders
+          ? betterLyricsProvider
+          : null;
+    this.biniLyrics =
+      deps?.biniLyrics !== undefined
+        ? deps.biniLyrics
+        : useDefaultRemoteProviders
+          ? biniLyricsProvider
+          : null;
     this.lrclib = deps?.lrclib ?? lrclibProvider;
+    this.legato =
+      deps?.legato !== undefined
+        ? deps.legato
+        : useDefaultRemoteProviders
+          ? betterLyricsLegatoProvider
+          : null;
     this.proxy = deps?.proxy ?? proxyLyricsProvider;
   }
 
-  private async tryBetterLyricsAndUnison(
-    attempts: Array<{ title: string; artist: string; album?: string }>,
+  /**
+   * Walk tiers 1 -> 4 in strict hierarchy order:
+   * 1) Unison -> 2) Better Lyrics Portato -> 3) Better Lyrics -> 4) BiniLyrics.
+   */
+  private async tryPrimaryHierarchy(
+    attempts: QueryAttempt[],
     durationSec?: number,
     videoId?: string,
-  ): Promise<{ doc: LyricsDocument | null; offlineError?: Result<LyricsDocument | null> }> {
-    // 1. Better Lyrics API (word/syllable-level TTML)
+  ): Promise<{
+    doc: LyricsDocument | null;
+    plainFallback: LyricsDocument | null;
+    offlineError?: Result<LyricsDocument | null>;
+  }> {
+    let plainFallback: LyricsDocument | null = null;
+
+    // Tier 1: Unison (by videoId first when available, then by song/artist metadata)
+    if (this.unison) {
+      if (videoId) {
+        const primary = attempts[0];
+        const byVid = await this.unison.getByMetadataOrVideo({
+          videoId,
+          title: primary?.title ?? '',
+          artist: primary?.artist ?? '',
+          album: primary?.album,
+          durationSec,
+        });
+        if (!byVid.ok && byVid.error.code === 'NETWORK_OFFLINE') {
+          return { doc: null, plainFallback, offlineError: byVid };
+        }
+        if (byVid.ok && hasUsableLines(byVid.value)) {
+          if (byVid.value.isSynced) {
+            return { doc: byVid.value, plainFallback };
+          }
+          if (!plainFallback) {
+            plainFallback = byVid.value;
+          }
+        }
+      }
+
+      const metadataAttempts = videoId ? attempts.slice(1) : attempts;
+      for (const pair of metadataAttempts) {
+        const res = await this.unison.getExact({
+          title: pair.title,
+          artist: pair.artist,
+          album: pair.album,
+          durationSec,
+        });
+        if (!res.ok && res.error.code === 'NETWORK_OFFLINE') {
+          return { doc: null, plainFallback, offlineError: res };
+        }
+        if (res.ok && hasUsableLines(res.value)) {
+          if (res.value.isSynced) {
+            return { doc: res.value, plainFallback };
+          }
+          if (!plainFallback) {
+            plainFallback = res.value;
+          }
+        }
+      }
+    }
+
+    // Tier 2: Better Lyrics Portato (QQ Music QRC word-sync)
+    if (this.portato) {
+      for (const pair of attempts) {
+        const res = await this.portato.getExact({
+          title: pair.title,
+          artist: pair.artist,
+          album: pair.album,
+          durationSec,
+        });
+        if (!res.ok && res.error.code === 'NETWORK_OFFLINE') {
+          return { doc: null, plainFallback, offlineError: res };
+        }
+        if (res.ok && hasUsableLines(res.value)) {
+          if (res.value.isSynced) {
+            return { doc: res.value, plainFallback };
+          }
+          if (!plainFallback) {
+            plainFallback = res.value;
+          }
+        }
+      }
+    }
+
+    // Tier 3: Better Lyrics (TTML word/syllable sync)
     if (this.betterLyrics) {
       for (const pair of attempts) {
         const res = await this.betterLyrics.getExact({
@@ -80,41 +199,98 @@ export class LyricsService {
           album: pair.album,
           durationSec,
         });
-        if (res.ok && res.value && res.value.isSynced && res.value.lines.length > 0) {
-          return { doc: res.value };
-        }
         if (!res.ok && res.error.code === 'NETWORK_OFFLINE') {
-          return { doc: null, offlineError: res };
+          return { doc: null, plainFallback, offlineError: res };
+        }
+        if (res.ok && hasUsableLines(res.value)) {
+          if (res.value.isSynced) {
+            return { doc: res.value, plainFallback };
+          }
+          if (!plainFallback) {
+            plainFallback = res.value;
+          }
         }
       }
     }
 
-    // 2. Unison (community-synced strictly by YouTube videoId)
-    if (this.unison && videoId) {
-      const primary = attempts[0];
-      const byVid = await this.unison.getByMetadataOrVideo({
-        videoId,
-        title: primary?.title ?? '',
-        artist: primary?.artist ?? '',
-        durationSec,
-      });
-      if (byVid.ok && byVid.value && byVid.value.isSynced && byVid.value.lines.length > 0) {
-        return { doc: byVid.value };
-      }
-      if (!byVid.ok && byVid.error.code === 'NETWORK_OFFLINE') {
-        return { doc: null, offlineError: byVid };
+    // Tier 4: BiniLyrics (Binimum TTML + LyricsPlus)
+    if (this.biniLyrics) {
+      for (const pair of attempts) {
+        const res = await this.biniLyrics.getExact({
+          title: pair.title,
+          artist: pair.artist,
+          album: pair.album,
+          durationSec,
+        });
+        if (!res.ok && res.error.code === 'NETWORK_OFFLINE') {
+          return { doc: null, plainFallback, offlineError: res };
+        }
+        if (res.ok && hasUsableLines(res.value)) {
+          if (res.value.isSynced) {
+            return { doc: res.value, plainFallback };
+          }
+          if (!plainFallback) {
+            plainFallback = res.value;
+          }
+        }
       }
     }
 
-    return { doc: null };
+    return { doc: null, plainFallback };
   }
 
+  /**
+   * Tier 6: Better Lyrics Legato (Kugou line-synced LRC via Better Lyrics).
+   */
+  private async tryLegato(
+    attempts: QueryAttempt[],
+    durationSec?: number,
+  ): Promise<{
+    doc: LyricsDocument | null;
+    plainFallback: LyricsDocument | null;
+    offlineError?: Result<LyricsDocument | null>;
+  }> {
+    let plainFallback: LyricsDocument | null = null;
+    if (!this.legato) {
+      return { doc: null, plainFallback };
+    }
+
+    for (const pair of attempts) {
+      const res = await this.legato.getExact({
+        title: pair.title,
+        artist: pair.artist,
+        album: pair.album,
+        durationSec,
+      });
+      if (!res.ok && res.error.code === 'NETWORK_OFFLINE') {
+        return { doc: null, plainFallback, offlineError: res };
+      }
+      if (res.ok && hasUsableLines(res.value)) {
+        if (res.value.isSynced) {
+          return { doc: res.value, plainFallback };
+        }
+        if (!plainFallback) {
+          plainFallback = res.value;
+        }
+      }
+    }
+
+    return { doc: null, plainFallback };
+  }
+
+  /**
+   * When a line-synced match (e.g. from LRCLib) exposes cleaner title/artist metadata,
+   * attempt to upgrade to word-synced lyrics by walking tiers 1 -> 4 in hierarchy order.
+   */
   private async tryUpgradeToWordSynced(
     doc: LyricsDocument,
     durationSec?: number,
     alreadyTriedPairs?: Set<string>,
   ): Promise<LyricsDocument | null> {
-    if (hasWordTiming(doc) || !this.betterLyrics) {
+    if (
+      hasWordTiming(doc) ||
+      (!this.unison && !this.portato && !this.betterLyrics && !this.biniLyrics)
+    ) {
       return null;
     }
     const title = doc.title.trim();
@@ -128,22 +304,32 @@ export class LyricsService {
     }
     alreadyTriedPairs?.add(pairKey);
 
-    const blRes = await this.betterLyrics.getExact({
+    const query = {
       title,
       artist,
       album: doc.album,
       durationSec,
-    });
-    if (blRes.ok && blRes.value && blRes.value.isSynced && hasWordTiming(blRes.value)) {
-      return blRes.value;
+    };
+
+    const wordProviders = [this.unison, this.portato, this.betterLyrics, this.biniLyrics];
+    for (const provider of wordProviders) {
+      if (!provider) {
+        continue;
+      }
+      const res = await provider.getExact(query);
+      if (res.ok && res.value && res.value.isSynced && hasWordTiming(res.value)) {
+        return res.value;
+      }
     }
+
     return null;
   }
 
   /**
-   * Resolve lyrics using a word-sync-first priority chain:
-   * 1) IndexedDB cache -> 2) paired local .lrc -> 3) Better Lyrics TTML (word/syllable) ->
-   * 4) Unison (videoId / metadata) -> 5) LRCLIB exact -> 6) LRCLIB fuzzy search -> 7) Proxy.
+   * Resolve lyrics using the strict 6-source hierarchy:
+   * Local cache -> paired .lrc ->
+   * 1) Unison -> 2) Better Lyrics Portato -> 3) Better Lyrics ->
+   * 4) BiniLyrics -> 5) LRCLib -> 6) Better Lyrics Legato -> (optional) Proxy.
    */
   async resolveLyrics(
     track: Track,
@@ -158,8 +344,9 @@ export class LyricsService {
           if (
             cleanedCached.isSynced &&
             !hasWordTiming(cleanedCached) &&
-            cleanedCached.source === 'lrclib' &&
-            this.betterLyrics
+            (cleanedCached.source === 'lrclib' ||
+              cleanedCached.source === 'better-lyrics-legato') &&
+            (this.unison || this.portato || this.betterLyrics || this.biniLyrics)
           ) {
             const upgraded = await this.tryUpgradeToWordSynced(
               cleanedCached,
@@ -190,12 +377,19 @@ export class LyricsService {
     }
 
     const durationSec = track.durationMs > 0 ? track.durationMs / 1000 : undefined;
-    const attemptedBetterLyricsPairs = new Set<string>();
+    const attemptedPairs = new Set<string>();
     let lastNetworkError: Result<LyricsDocument | null> | null = null;
+    let plainFallback: LyricsDocument | null = null;
+
+    const recordAttemptedPairs = (pairs: QueryAttempt[]) => {
+      for (const pair of pairs) {
+        attemptedPairs.add(`${pair.title.trim().toLowerCase()}::${pair.artist.trim().toLowerCase()}`);
+      }
+    };
 
     if (isYouTubeSource(track.sourceType)) {
       const parsed = parseYouTubeSongTitle(track.title, track.artist);
-      const exactAttempts: Array<{ title: string; artist: string }> = [
+      const exactAttempts: QueryAttempt[] = [
         ...(parsed.artist ? [{ title: parsed.title, artist: parsed.artist }] : []),
         ...(parsed.swapped ? [parsed.swapped] : []),
       ];
@@ -208,38 +402,44 @@ export class LyricsService {
         );
       }
 
-      // Step 3 (YouTube): Better Lyrics TTML & Unison (word/syllable sync first)
+      // Tiers 1 -> 4: Unison -> Portato -> Better Lyrics -> BiniLyrics
       if (exactAttempts.length > 0 || track.youtubeVideoId) {
-        for (const pair of exactAttempts) {
-          attemptedBetterLyricsPairs.add(`${pair.title.trim().toLowerCase()}::${pair.artist.trim().toLowerCase()}`);
-        }
-        const blRes = await this.tryBetterLyricsAndUnison(
+        recordAttemptedPairs(exactAttempts);
+        const primaryRes = await this.tryPrimaryHierarchy(
           exactAttempts,
           durationSec,
           track.youtubeVideoId,
         );
-        if (blRes.offlineError) {
-          return blRes.offlineError;
+        if (primaryRes.offlineError) {
+          return primaryRes.offlineError;
         }
-        if (blRes.doc) {
-          return this.saveTrackLyrics(track, blRes.doc);
+        if (primaryRes.doc) {
+          return this.saveTrackLyrics(track, primaryRes.doc);
+        }
+        if (primaryRes.plainFallback && !plainFallback) {
+          plainFallback = primaryRes.plainFallback;
         }
       }
 
-      // Step 4 (YouTube): LRCLIB Exact Match on primary then swapped song/artist pairs
+      // Tier 5a: LRCLib Exact Match on primary then swapped song/artist pairs
       for (const pair of exactAttempts) {
         const exactResult = await this.lrclib.getExact({
           title: pair.title,
           artist: pair.artist,
           durationSec,
         });
-        if (exactResult.ok && exactResult.value) {
-          const upgraded = await this.tryUpgradeToWordSynced(
-            exactResult.value,
-            durationSec,
-            attemptedBetterLyricsPairs,
-          );
-          return this.saveTrackLyrics(track, upgraded ?? exactResult.value);
+        if (exactResult.ok && hasUsableLines(exactResult.value)) {
+          if (exactResult.value.isSynced) {
+            const upgraded = await this.tryUpgradeToWordSynced(
+              exactResult.value,
+              durationSec,
+              attemptedPairs,
+            );
+            return this.saveTrackLyrics(track, upgraded ?? exactResult.value);
+          }
+          if (!plainFallback) {
+            plainFallback = exactResult.value;
+          }
         }
         if (!exactResult.ok) {
           lastNetworkError = exactResult;
@@ -249,7 +449,7 @@ export class LyricsService {
         }
       }
 
-      // Step 5 (YouTube): LRCLIB Fuzzy Search on clean query
+      // Tier 5b: LRCLib Fuzzy Search on clean query
       const fallbackSearchQuery =
         !parsed.artist && isMeaningfulArtist(track.artist)
           ? `${track.artist.trim()} ${parsed.cleanQuery}`.trim()
@@ -258,12 +458,17 @@ export class LyricsService {
         const searchResult = await this.lrclib.search(fallbackSearchQuery, durationSec);
         if (searchResult.ok && searchResult.value.length > 0) {
           const candidateDoc = searchResult.value[0].document;
-          const upgraded = await this.tryUpgradeToWordSynced(
-            candidateDoc,
-            durationSec,
-            attemptedBetterLyricsPairs,
-          );
-          return this.saveTrackLyrics(track, upgraded ?? candidateDoc);
+          if (candidateDoc.isSynced) {
+            const upgraded = await this.tryUpgradeToWordSynced(
+              candidateDoc,
+              durationSec,
+              attemptedPairs,
+            );
+            return this.saveTrackLyrics(track, upgraded ?? candidateDoc);
+          }
+          if (!plainFallback && hasUsableLines(candidateDoc)) {
+            plainFallback = candidateDoc;
+          }
         }
         if (!searchResult.ok) {
           lastNetworkError = searchResult;
@@ -273,21 +478,43 @@ export class LyricsService {
         }
       }
 
-      // Step 6 (YouTube): Optional Proxy Fallback
+      // Tier 6: Better Lyrics Legato (Kugou LRC)
+      if (exactAttempts.length > 0) {
+        const legatoRes = await this.tryLegato(exactAttempts, durationSec);
+        if (legatoRes.offlineError) {
+          return legatoRes.offlineError;
+        }
+        if (legatoRes.doc) {
+          return this.saveTrackLyrics(track, legatoRes.doc);
+        }
+        if (legatoRes.plainFallback && !plainFallback) {
+          plainFallback = legatoRes.plainFallback;
+        }
+      }
+
+      // Tier 7: Optional Proxy Fallback
       if (this.proxy.isConfigured()) {
         const proxyResult = await this.proxy.getExact({
           title: parsed.title,
           artist: parsed.artist,
           durationSec,
         });
-        if (proxyResult.ok && proxyResult.value) {
-          return this.saveTrackLyrics(track, proxyResult.value);
+        if (proxyResult.ok && hasUsableLines(proxyResult.value)) {
+          if (proxyResult.value.isSynced) {
+            return this.saveTrackLyrics(track, proxyResult.value);
+          }
+          if (!plainFallback) {
+            plainFallback = proxyResult.value;
+          }
         }
         if (!proxyResult.ok && !lastNetworkError) {
           lastNetworkError = proxyResult;
         }
       }
 
+      if (plainFallback) {
+        return this.saveTrackLyrics(track, plainFallback);
+      }
       if (lastNetworkError) {
         return lastNetworkError;
       }
@@ -295,23 +522,28 @@ export class LyricsService {
     }
 
     const hasArtist = isMeaningfulArtist(track.artist);
+    const localAttempts: QueryAttempt[] =
+      hasArtist && track.title.trim().length > 0
+        ? [{ title: track.title, artist: track.artist, album: track.album }]
+        : [];
 
-    // Step 3 (Local/Remote): Better Lyrics TTML & Unison
-    if (hasArtist && track.title.trim().length > 0) {
-      const blRes = await this.tryBetterLyricsAndUnison(
-        [{ title: track.title, artist: track.artist, album: track.album }],
-        durationSec,
-      );
-      if (blRes.offlineError) {
-        return blRes.offlineError;
+    // Tiers 1 -> 4 (Local/Remote): Unison -> Portato -> Better Lyrics -> BiniLyrics
+    if (localAttempts.length > 0) {
+      recordAttemptedPairs(localAttempts);
+      const primaryRes = await this.tryPrimaryHierarchy(localAttempts, durationSec);
+      if (primaryRes.offlineError) {
+        return primaryRes.offlineError;
       }
-      if (blRes.doc) {
-        return this.saveTrackLyrics(track, blRes.doc);
+      if (primaryRes.doc) {
+        return this.saveTrackLyrics(track, primaryRes.doc);
+      }
+      if (primaryRes.plainFallback && !plainFallback) {
+        plainFallback = primaryRes.plainFallback;
       }
     }
 
-    // Step 4 (Local/Remote): LRCLIB Exact Match
-    if (hasArtist && track.title.trim().length > 0) {
+    // Tier 5a (Local/Remote): LRCLib Exact Match
+    if (localAttempts.length > 0) {
       const exactResult = await this.lrclib.getExact({
         title: track.title,
         artist: track.artist,
@@ -319,13 +551,18 @@ export class LyricsService {
         durationSec,
       });
 
-      if (exactResult.ok && exactResult.value) {
-        const upgraded = await this.tryUpgradeToWordSynced(
-          exactResult.value,
-          durationSec,
-          attemptedBetterLyricsPairs,
-        );
-        return this.saveTrackLyrics(track, upgraded ?? exactResult.value);
+      if (exactResult.ok && hasUsableLines(exactResult.value)) {
+        if (exactResult.value.isSynced) {
+          const upgraded = await this.tryUpgradeToWordSynced(
+            exactResult.value,
+            durationSec,
+            attemptedPairs,
+          );
+          return this.saveTrackLyrics(track, upgraded ?? exactResult.value);
+        }
+        if (!plainFallback) {
+          plainFallback = exactResult.value;
+        }
       }
       if (!exactResult.ok) {
         lastNetworkError = exactResult;
@@ -335,18 +572,23 @@ export class LyricsService {
       }
     }
 
-    // Step 5: LRCLIB Fuzzy Search
+    // Tier 5b: LRCLib Fuzzy Search
     const searchQuery = hasArtist ? `${track.artist} ${track.title}` : track.title;
     if (searchQuery.trim().length > 0) {
       const searchResult = await this.lrclib.search(searchQuery, durationSec);
       if (searchResult.ok && searchResult.value.length > 0) {
         const bestCandidate = searchResult.value[0];
-        const upgraded = await this.tryUpgradeToWordSynced(
-          bestCandidate.document,
-          durationSec,
-          attemptedBetterLyricsPairs,
-        );
-        return this.saveTrackLyrics(track, upgraded ?? bestCandidate.document);
+        if (bestCandidate.document.isSynced) {
+          const upgraded = await this.tryUpgradeToWordSynced(
+            bestCandidate.document,
+            durationSec,
+            attemptedPairs,
+          );
+          return this.saveTrackLyrics(track, upgraded ?? bestCandidate.document);
+        }
+        if (!plainFallback && hasUsableLines(bestCandidate.document)) {
+          plainFallback = bestCandidate.document;
+        }
       }
       if (!searchResult.ok) {
         lastNetworkError = searchResult;
@@ -356,7 +598,21 @@ export class LyricsService {
       }
     }
 
-    // Step 6: Optional Proxy Fallback
+    // Tier 6: Better Lyrics Legato (Kugou LRC)
+    if (localAttempts.length > 0) {
+      const legatoRes = await this.tryLegato(localAttempts, durationSec);
+      if (legatoRes.offlineError) {
+        return legatoRes.offlineError;
+      }
+      if (legatoRes.doc) {
+        return this.saveTrackLyrics(track, legatoRes.doc);
+      }
+      if (legatoRes.plainFallback && !plainFallback) {
+        plainFallback = legatoRes.plainFallback;
+      }
+    }
+
+    // Tier 7: Optional Proxy Fallback
     if (this.proxy.isConfigured()) {
       const proxyResult = await this.proxy.getExact({
         title: track.title,
@@ -364,12 +620,21 @@ export class LyricsService {
         album: track.album,
         durationSec,
       });
-      if (proxyResult.ok && proxyResult.value) {
-        return this.saveTrackLyrics(track, proxyResult.value);
+      if (proxyResult.ok && hasUsableLines(proxyResult.value)) {
+        if (proxyResult.value.isSynced) {
+          return this.saveTrackLyrics(track, proxyResult.value);
+        }
+        if (!plainFallback) {
+          plainFallback = proxyResult.value;
+        }
       }
       if (!proxyResult.ok && !lastNetworkError) {
         lastNetworkError = proxyResult;
       }
+    }
+
+    if (plainFallback) {
+      return this.saveTrackLyrics(track, plainFallback);
     }
 
     if (lastNetworkError) {
@@ -380,24 +645,68 @@ export class LyricsService {
   }
 
   /**
-   * Search candidate lyrics for manual selection in LyricsSearchModal.
-   * Surfaces Better Lyrics word/syllable TTML candidates first, then line-synced, then plain.
+   * Search candidate lyrics across all 6 sources in parallel for manual selection.
+   * Orders results by sync quality (word-sync > line-sync > plain), then strictly by
+   * the 6-source hierarchy (Unison -> Portato -> Better Lyrics -> BiniLyrics -> LRCLib -> Legato),
+   * then by closest duration match.
    */
   async searchCandidates(
     query: string,
     durationSec?: number,
     structured?: LyricsStructuredQuery,
   ): Promise<Result<LyricsCandidate[]>> {
-    const [blResult, lrclibResult] = await Promise.all([
+    const [
+      unisonResult,
+      portatoResult,
+      betterLyricsResult,
+      biniResult,
+      lrclibResult,
+      legatoResult,
+    ] = await Promise.all([
+      this.unison ? this.unison.search(query, durationSec, structured) : Promise.resolve(ok([])),
+      this.portato ? this.portato.search(query, durationSec, structured) : Promise.resolve(ok([])),
       this.betterLyrics
         ? this.betterLyrics.search(query, durationSec, structured)
         : Promise.resolve(ok([])),
+      this.biniLyrics
+        ? this.biniLyrics.search(query, durationSec, structured)
+        : Promise.resolve(ok([])),
       this.lrclib.search(query, durationSec),
+      this.legato ? this.legato.search(query, durationSec, structured) : Promise.resolve(ok([])),
     ]);
 
     const combined: LyricsCandidate[] = [];
-    if (blResult.ok && blResult.value.length > 0) {
-      combined.push(...blResult.value);
+    const seen = new Set<string>();
+    const addCandidates = (items: LyricsCandidate[]) => {
+      for (const item of items) {
+        const key = [
+          item.source,
+          item.title.trim().toLowerCase(),
+          item.artist.trim().toLowerCase(),
+          item.isSynced ? '1' : '0',
+          hasWordTiming(item.document) ? 'w' : 'l',
+          item.document.lines.length,
+        ].join('::');
+        if (seen.has(key)) {
+          continue;
+        }
+        seen.add(key);
+        combined.push(item);
+      }
+    };
+
+    const orderedResults = [
+      unisonResult,
+      portatoResult,
+      betterLyricsResult,
+      biniResult,
+      lrclibResult,
+      legatoResult,
+    ];
+    for (const res of orderedResults) {
+      if (res.ok && res.value.length > 0) {
+        addCandidates(res.value);
+      }
     }
 
     const sortCandidates = (items: LyricsCandidate[]) => {
@@ -407,6 +716,13 @@ export class LyricsService {
         if (aTier !== bTier) {
           return bTier - aTier;
         }
+
+        const aPriority = LYRICS_SOURCE_PRIORITY[a.source] ?? 99;
+        const bPriority = LYRICS_SOURCE_PRIORITY[b.source] ?? 99;
+        if (aPriority !== bPriority) {
+          return aPriority - bPriority;
+        }
+
         if (typeof durationSec === 'number' && Number.isFinite(durationSec)) {
           const aDelta =
             typeof a.durationSec === 'number' && Number.isFinite(a.durationSec)
@@ -424,18 +740,16 @@ export class LyricsService {
       });
     };
 
-    if (lrclibResult.ok) {
-      combined.push(...lrclibResult.value);
-      sortCandidates(combined);
-      if (combined.length > 0 || !this.proxy.isConfigured()) {
-        return ok(combined);
-      }
-      return this.proxy.search(query, durationSec);
-    }
-
     if (combined.length > 0) {
       sortCandidates(combined);
       return ok(combined);
+    }
+
+    if (lrclibResult.ok) {
+      if (!this.proxy.isConfigured()) {
+        return ok([]);
+      }
+      return this.proxy.search(query, durationSec);
     }
 
     if (this.proxy.isConfigured() && lrclibResult.error.code !== 'NETWORK_OFFLINE') {

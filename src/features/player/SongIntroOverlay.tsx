@@ -17,7 +17,7 @@ function sourceBadgeMeta(sourceType: MediaSourceType): {
     case 'local-video':
       return { label: 'Local Video', variant: 'accent' };
     case 'youtube-pip':
-      return { label: 'YT PiP', variant: 'sky' };
+      return { label: 'YouTube', variant: 'sky' };
     case 'youtube-video':
       return { label: 'YT Video', variant: 'sky' };
     default:

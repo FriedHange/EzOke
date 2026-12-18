@@ -121,7 +121,7 @@ export function useLyricSync(): LyricSyncState {
       remainingSec: -1,
       nextLineIndex: -1,
     };
-  }, [activeTrackId]);
+  }, [activeTrackId, lyricsDoc]);
 
   useEffect(() => {
     syncNow();

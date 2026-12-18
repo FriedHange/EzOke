@@ -94,6 +94,14 @@ export function registerTrackCompletionHook(hook: TrackCompletionHook | null): v
   trackCompletionHook = hook;
 }
 
+export type SyncOffsetHook = (trackId: string, syncOffsetMs: number) => void;
+
+let syncOffsetHook: SyncOffsetHook | null = null;
+
+export function registerSyncOffsetHook(hook: SyncOffsetHook | null): void {
+  syncOffsetHook = hook;
+}
+
 function notifyEmbedBlockedIfNeeded(error: unknown): boolean {
   if (!(error instanceof YouTubePlayerError) || !error.isEmbedBlocked) {
     return false;
@@ -326,10 +334,9 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
       const savedTrackOffset =
         persistedTrack &&
         persistedTrack.id === track.id &&
-        Number.isFinite(persistedTrack.syncOffsetMs) &&
-        persistedTrack.syncOffsetMs !== 0
+        Number.isFinite(persistedTrack.syncOffsetMs)
           ? clamp(persistedTrack.syncOffsetMs, MIN_SYNC_OFFSET_MS, MAX_SYNC_OFFSET_MS)
-          : Number.isFinite(track.syncOffsetMs) && track.syncOffsetMs !== 0
+          : Number.isFinite(track.syncOffsetMs)
             ? clamp(track.syncOffsetMs, MIN_SYNC_OFFSET_MS, MAX_SYNC_OFFSET_MS)
             : 0;
       const hydratedTrack: Track = persistedTrack
@@ -392,8 +399,13 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
         !hasManualOffset && hasResolvedSyncedLyrics && effectiveInitialOffset === 0
           ? computeAutoDurationOffsetMs(resolvedDurationMs, finalInitialLyrics?.durationSec)
           : 0;
-      const finalOffset =
-        effectiveInitialOffset !== 0 ? effectiveInitialOffset : runtimeAutoOffset;
+      const liveOffsetBeforeReady = get().syncOffsetMs;
+      const userNudgedDuringLoad = liveOffsetBeforeReady !== effectiveInitialOffset;
+      const finalOffset = userNudgedDuringLoad
+        ? liveOffsetBeforeReady
+        : effectiveInitialOffset !== 0
+          ? effectiveInitialOffset
+          : runtimeAutoOffset;
       const lastPlayedAt = Date.now();
       const updatedTrack: Track = {
         ...hydratedTrack,
@@ -466,7 +478,7 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
               }));
               if (autoOffset !== 0) {
                 useToastStore.getState().showToast({
-                  title: `Auto-aligned lyrics (${autoOffset < 0 ? 'delayed' : 'advanced'} ${(Math.abs(autoOffset) / 1000).toFixed(1)}s for duration diff)`,
+                  title: `Auto-aligned lyrics · ${autoOffset < 0 ? 'delayed' : 'advanced'} ${(Math.abs(autoOffset) / 1000).toFixed(1)}s`,
                   variant: 'info',
                   durationMs: 3200,
                 });
@@ -686,44 +698,56 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
   applyLyrics: async (doc) => {
     activeLyricsSequence += 1;
     const activeTrack = get().activeTrack;
-    const hasSynced = Boolean(doc.isSynced && doc.lines.length > 0);
+    const cleanedDoc = stripParentheticalsFromDocument(doc);
+    const hasSynced = Boolean(cleanedDoc.isSynced && cleanedDoc.lines.length > 0);
+    const hasRenderableLyrics = hasSynced || cleanedDoc.plainText.trim().length > 0;
 
     if (!activeTrack) {
-      set({ lyricsDoc: doc, isLyricsLoading: false, errorMessage: null });
-      return ok(doc);
+      const fallbackDoc: LyricsDocument = { ...cleanedDoc, updatedAt: Date.now() };
+      set({ lyricsDoc: fallbackDoc, isLyricsLoading: false, errorMessage: null });
+      return ok(fallbackDoc);
     }
 
-    const result = await lyricsService.saveTrackLyrics(activeTrack, doc);
-    if (result.ok) {
-      const targetDurationMs = get().durationMs || activeTrack.durationMs;
-      const autoOffset =
-        hasSynced && get().syncOffsetMs === 0
-          ? computeAutoDurationOffsetMs(targetDurationMs, doc.durationSec)
-          : 0;
-      set((state) => ({
-        lyricsDoc: result.value,
-        isLyricsLoading: false,
-        errorMessage: null,
-        ...(autoOffset !== 0 ? { syncOffsetMs: autoOffset } : {}),
-        youtubeDisplayMode:
-          isYouTubeSource(activeTrack.sourceType) && hasSynced ? 'pip' : state.youtubeDisplayMode,
-        activeTrack: state.activeTrack
-          ? {
-              ...state.activeTrack,
-              lyricsId: result.value.id,
-              ...(autoOffset !== 0 ? { syncOffsetMs: autoOffset } : {}),
-            }
-          : state.activeTrack,
-      }));
-      if (autoOffset !== 0) {
-        useToastStore.getState().showToast({
-          title: `Auto-aligned lyrics (${autoOffset < 0 ? 'delayed' : 'advanced'} ${(Math.abs(autoOffset) / 1000).toFixed(1)}s for duration diff)`,
-          variant: 'info',
-          durationMs: 3200,
-        });
-      }
+    const result = await lyricsService.saveTrackLyrics(activeTrack, cleanedDoc);
+    const appliedDoc: LyricsDocument = result.ok
+      ? result.value
+      : {
+          ...cleanedDoc,
+          id: activeTrack.id,
+          trackId: activeTrack.id,
+          updatedAt: Date.now(),
+        };
+
+    const targetDurationMs = get().durationMs || activeTrack.durationMs;
+    const autoOffset =
+      hasSynced && get().syncOffsetMs === 0
+        ? computeAutoDurationOffsetMs(targetDurationMs, appliedDoc.durationSec)
+        : 0;
+    set((state) => ({
+      lyricsDoc: appliedDoc,
+      isLyricsLoading: false,
+      errorMessage: null,
+      ...(autoOffset !== 0 ? { syncOffsetMs: autoOffset } : {}),
+      youtubeDisplayMode:
+        isYouTubeSource(activeTrack.sourceType) && hasRenderableLyrics
+          ? 'pip'
+          : state.youtubeDisplayMode,
+      activeTrack: state.activeTrack
+        ? {
+            ...state.activeTrack,
+            lyricsId: appliedDoc.id,
+            ...(autoOffset !== 0 ? { syncOffsetMs: autoOffset } : {}),
+          }
+        : state.activeTrack,
+    }));
+    if (autoOffset !== 0) {
+      useToastStore.getState().showToast({
+        title: `Auto-aligned lyrics · ${autoOffset < 0 ? 'delayed' : 'advanced'} ${(Math.abs(autoOffset) / 1000).toFixed(1)}s`,
+        variant: 'info',
+        durationMs: 3200,
+      });
     }
-    return result;
+    return result.ok ? result : ok(appliedDoc);
   },
 
   exportCurrentLrc: (docOverride) => {
@@ -907,8 +931,9 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
       activeTrack: state.activeTrack ? { ...state.activeTrack, syncOffsetMs: clamped } : null,
     }));
 
-    if (activeTrack?.hasBlobInDb) {
+    if (activeTrack) {
       void storageRepository.updateTrack(activeTrack.id, { syncOffsetMs: clamped }).catch(() => {});
+      syncOffsetHook?.(activeTrack.id, clamped);
     }
   },
 

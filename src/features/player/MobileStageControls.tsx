@@ -456,7 +456,7 @@ export function MobileMoreSheet({
     },
     {
       id: 'sync',
-      label: 'Lyric Sync (±ms)',
+      label: 'Lyric Sync',
       icon: Clock,
       onClick: onSelectSync,
     },

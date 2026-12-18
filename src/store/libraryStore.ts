@@ -10,6 +10,7 @@ import { extractTrackMetadata, stripFileExtension } from '@/core/storage/metadat
 import { createStarterSongbookEntries } from '@/core/storage/starterSongbook';
 import { extractYouTubeVideoId } from '@/core/youtube/youtubeUrl';
 import {
+  registerSyncOffsetHook,
   registerTrackCompletionHook,
   usePlayerStore,
   type TrackCompletionPayload,
@@ -1063,4 +1064,16 @@ function pairedLyricWasCounted(
 
 registerTrackCompletionHook((payload) => {
   void useLibraryStore.getState().recordVerifiedCompletedTrack(payload);
+});
+
+registerSyncOffsetHook((trackId, syncOffsetMs) => {
+  useLibraryStore.setState((state) => {
+    const idx = state.tracks.findIndex((t) => t.id === trackId);
+    if (idx === -1 || state.tracks[idx].syncOffsetMs === syncOffsetMs) {
+      return state;
+    }
+    const nextTracks = [...state.tracks];
+    nextTracks[idx] = { ...nextTracks[idx], syncOffsetMs };
+    return { tracks: nextTracks };
+  });
 });
