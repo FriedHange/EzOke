@@ -12,6 +12,27 @@ export interface LyricsSearchModalProps {
   onClose: () => void;
 }
 
+function formatLyricsSourceLabel(source: LyricsCandidate['source']): string {
+  switch (source) {
+    case 'unison':
+      return 'Unison';
+    case 'better-lyrics-portato':
+      return 'Portato';
+    case 'better-lyrics':
+      return 'Better Lyrics';
+    case 'binilyrics':
+      return 'BiniLyrics';
+    case 'lrclib':
+      return 'LRCLib';
+    case 'better-lyrics-legato':
+      return 'Legato';
+    case 'proxy':
+      return 'Custom';
+    default:
+      return 'Local';
+  }
+}
+
 function formatDurationDelta(
   trackDurationMs: number,
   candidateDurationSec?: number,
@@ -356,6 +377,9 @@ function LyricsSearchModalContent({ onClose }: { onClose: () => void }) {
                             {candidate.title || 'Untitled'}
                           </span>
                           <div className="flex items-center gap-1 shrink-0">
+                            <Badge variant="neutral">
+                              {formatLyricsSourceLabel(candidate.source)}
+                            </Badge>
                             {autoOffsetMs !== 0 && (
                               <Badge variant="sky" mono>
                                 {autoOffsetMs < 0

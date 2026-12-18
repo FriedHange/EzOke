@@ -4,7 +4,11 @@ import {
   computeWordSweepPcts,
   type SweepWordSpan,
 } from '@/core/lyrics/sweepTiming';
-import { computeEffectiveTimeMs, type InstrumentalGapInfo } from '@/core/lyrics/syncEngine';
+import {
+  computeEffectiveTimeMs,
+  DEFAULT_INSTRUMENTAL_GAP_MS,
+  type InstrumentalGapInfo,
+} from '@/core/lyrics/syncEngine';
 import { useThemeStore } from '@/core/theme/themeStore';
 import { usePlayerStore } from '@/store/playerStore';
 import type { LyricLine, LyricsDocument } from '@/types/lyrics';
@@ -32,6 +36,7 @@ interface VisibleLineEntry {
 
 const TRANSITION_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const TRANSITION_DURATION_MS = 380;
+const COUNTDOWN_LEAD_IN_MS = 4000;
 
 function prefersReducedMotion(): boolean {
   return (
@@ -299,8 +304,17 @@ export function LyricsDisplay({
     };
   }, [hidden, introCountdown, lyricsDoc, activeLineIndex, sweepWords, status, paintSweep]);
 
+  const isOutroPause = Boolean(instrumentalGap?.isOutro);
+  const isLongPause = Boolean(
+    instrumentalGap?.isInstrumental &&
+      !isOutroPause &&
+      instrumentalGap.durationMs > DEFAULT_INSTRUMENTAL_GAP_MS,
+  );
+  const isPauseHidingLyrics =
+    isOutroPause || (isLongPause && (instrumentalGap?.remainingMs ?? 0) > COUNTDOWN_LEAD_IN_MS);
+
   const visibleLines = useMemo<VisibleLineEntry[]>(() => {
-    if (!lyricsDoc?.isSynced || lyricsDoc.lines.length === 0) {
+    if (!lyricsDoc?.isSynced || lyricsDoc.lines.length === 0 || isPauseHidingLyrics) {
       return [];
     }
 
@@ -315,6 +329,39 @@ export function LyricsDisplay({
       }
       return Math.max(0, idx) % 2 === 0 ? 'self-start text-left max-w-[85%]' : 'self-end text-right max-w-[85%]';
     };
+
+    // During the final 4-second countdown of a long pause, show only the upcoming cue lines
+    // (never the stale finished line from before the instrumental break).
+    if (isLongPause) {
+      const cueStartIdx =
+        instrumentalGap && instrumentalGap.nextLineIndex >= 0
+          ? instrumentalGap.nextLineIndex
+          : isBeforeStart
+            ? 0
+            : activeLineIndex + 1;
+      const cueLine = lines[cueStartIdx];
+      if (cueLine) {
+        entries.push({
+          lineIndex: cueStartIdx,
+          line: cueLine,
+          role: 'next',
+          targetOpacity: 0.92,
+          alignClass: alignForIndex(cueStartIdx),
+        });
+      }
+      const followingIdx = cueStartIdx + 1;
+      const followingLine = lines[followingIdx];
+      if (followingLine) {
+        entries.push({
+          lineIndex: followingIdx,
+          line: followingLine,
+          role: 'extra-0',
+          targetOpacity: 0.65,
+          alignClass: alignForIndex(followingIdx),
+        });
+      }
+      return entries;
+    }
 
     if (showPrevLine && activeLineIndex > 0) {
       const prevIdx = activeLineIndex - 1;
@@ -368,7 +415,16 @@ export function LyricsDisplay({
     }
 
     return entries;
-  }, [lyricsDoc, activeLineIndex, activeLine, isBeforeStart, lyricLayout]);
+  }, [
+    lyricsDoc,
+    activeLineIndex,
+    activeLine,
+    isBeforeStart,
+    lyricLayout,
+    isPauseHidingLyrics,
+    isLongPause,
+    instrumentalGap,
+  ]);
 
   const docId = lyricsDoc
     ? `${lyricsDoc.id}:${lyricsDoc.updatedAt ?? 0}:${lyricsDoc.source}:${lyricsDoc.lines.length}`
@@ -496,9 +552,9 @@ export function LyricsDisplay({
   const supportsWaapi =
     typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.animate === 'function';
 
-  const showCountdownDots = Boolean(instrumentalGap?.isInstrumental);
-  const remainingSec = instrumentalGap?.isInstrumental
-    ? Math.max(0, Math.ceil(instrumentalGap.remainingMs / 1000))
+  const showCountdownDots = isLongPause;
+  const remainingSec = isLongPause
+    ? Math.max(0, Math.ceil((instrumentalGap?.remainingMs ?? 0) / 1000))
     : 0;
   const litDotsCount =
     showCountdownDots && remainingSec > 0 && remainingSec <= 4 ? remainingSec : 0;

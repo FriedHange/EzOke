@@ -2,13 +2,118 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import type { Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+const LYRICS_PROXY_ALLOWED_HOSTS = new Set([
+  'unison.betterlyrics.org',
+  'unison.boidu.dev',
+  'api.betterlyrics.org',
+  'lyrics-api.boidu.dev',
+  'lyrics-api.binimum.org',
+  'lyricsplus.binimum.org',
+  'lrc.red',
+]);
+
+function ezokeLyricsProxyPlugin(): Plugin {
+  const mountProxy = (middlewares: {
+    use: (
+      path: string,
+      handler: (
+        req: import('node:http').IncomingMessage,
+        res: import('node:http').ServerResponse,
+      ) => void,
+    ) => void;
+  }) => {
+    middlewares.use('/api/lyrics-proxy', async (req, res) => {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-API-Key');
+
+      if (req.method === 'OPTIONS') {
+        res.statusCode = 204;
+        res.end();
+        return;
+      }
+
+      const reqUrl = new URL(req.url ?? '', 'http://localhost');
+      const targetRaw = reqUrl.searchParams.get('url');
+      if (!targetRaw) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Missing url parameter' }));
+        return;
+      }
+
+      let targetUrl: URL;
+      try {
+        targetUrl = new URL(targetRaw);
+      } catch {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Invalid url parameter' }));
+        return;
+      }
+
+      if (targetUrl.protocol !== 'https:' || !LYRICS_PROXY_ALLOWED_HOSTS.has(targetUrl.hostname)) {
+        res.statusCode = 403;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Target host is not allowed' }));
+        return;
+      }
+
+      const headers: Record<string, string> = {
+        Accept: 'application/json, text/plain, application/xml, text/xml, */*',
+        'User-Agent': 'EZoke/1.0',
+      };
+      const apiKey = req.headers['x-api-key'];
+      if (typeof apiKey === 'string' && apiKey.trim()) {
+        headers['X-API-Key'] = apiKey.trim();
+      }
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      try {
+        const upstream = await fetch(targetUrl.toString(), {
+          method: 'GET',
+          headers,
+          signal: controller.signal,
+        });
+        const body = await upstream.text();
+        res.statusCode = upstream.status;
+        res.setHeader(
+          'Content-Type',
+          upstream.headers.get('content-type') || 'text/plain; charset=utf-8',
+        );
+        res.end(body);
+      } catch (error) {
+        const isAbort = error instanceof Error && error.name === 'AbortError';
+        res.statusCode = isAbort ? 504 : 502;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Upstream lyrics request failed' }));
+      } finally {
+        clearTimeout(timeout);
+      }
+    });
+  };
+
+  return {
+    name: 'ezoke-lyrics-proxy',
+    configureServer(server) {
+      mountProxy(server.middlewares);
+    },
+    configurePreviewServer(server) {
+      mountProxy(server.middlewares);
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
+    ezokeLyricsProxyPlugin(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -45,6 +150,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,woff2,wav}'],
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
             urlPattern: /\/data\/songbook-catalog\.json$/i,

@@ -1,11 +1,15 @@
 import type { LyricLine } from '@/types/lyrics';
 
-export const DEFAULT_INSTRUMENTAL_GAP_MS = 8000;
+export const DEFAULT_INSTRUMENTAL_GAP_MS = 10000;
 export const MIN_SYNC_OFFSET_MS = -60000;
 export const MAX_SYNC_OFFSET_MS = 60000;
 
+const POST_LINE_GRACE_MS = 500;
+const OUTRO_HIDE_GRACE_MS = 2500;
+
 export interface InstrumentalGapInfo {
   isInstrumental: boolean;
+  isOutro?: boolean;
   gapStartMs: number;
   gapEndMs: number;
   durationMs: number;
@@ -16,6 +20,7 @@ export interface InstrumentalGapInfo {
 
 const NO_INSTRUMENTAL_GAP: InstrumentalGapInfo = {
   isInstrumental: false,
+  isOutro: false,
   gapStartMs: 0,
   gapEndMs: 0,
   durationMs: 0,
@@ -32,6 +37,36 @@ function clamp01(value: number): number {
     return 1;
   }
   return value;
+}
+
+/**
+ * Estimate when vocals finish for a lyric line when explicit endTimeMs is absent
+ * (common in standard LRC files). Uses real word timings or endTimeMs whenever available.
+ */
+function estimateLineVocalEndMs(line: LyricLine, nextLineStartMs?: number): number {
+  const trimmed = line.text.trim();
+  if (trimmed.length === 0) {
+    return line.timeMs;
+  }
+
+  let vocalEndMs: number;
+  if (Array.isArray(line.words) && line.words.length > 0) {
+    const lastWord = line.words[line.words.length - 1]!;
+    vocalEndMs =
+      typeof lastWord.endTimeMs === 'number' && lastWord.endTimeMs > lastWord.timeMs
+        ? lastWord.endTimeMs
+        : lastWord.timeMs + 650;
+  } else if (typeof line.endTimeMs === 'number' && line.endTimeMs > line.timeMs) {
+    vocalEndMs = line.endTimeMs;
+  } else {
+    const estimatedDurationMs = Math.min(5500, Math.max(2200, trimmed.length * 75));
+    vocalEndMs = line.timeMs + estimatedDurationMs;
+  }
+
+  if (typeof nextLineStartMs === 'number' && Number.isFinite(nextLineStartMs)) {
+    return Math.min(vocalEndMs, nextLineStartMs);
+  }
+  return vocalEndMs;
 }
 
 /**
@@ -111,7 +146,8 @@ export function findActiveWordIndex(
 }
 
 /**
- * Determine whether playback is inside an instrumental intro or inter-line break (>= minGapMs).
+ * Determine whether playback is inside a long instrumental intro, inter-line break (> minGapMs),
+ * or post-song outro after the final line has finished.
  */
 export function getInstrumentalGapInfo(
   lines: readonly LyricLine[],
@@ -134,11 +170,12 @@ export function getInstrumentalGapInfo(
     const remainingMs = Math.max(0, gapEndMs - effectiveTimeMs);
 
     if (effectiveTimeMs < 0) {
-      if (remainingMs < minGapMs) {
+      if (remainingMs <= minGapMs) {
         return NO_INSTRUMENTAL_GAP;
       }
       return {
         isInstrumental: true,
+        isOutro: false,
         gapStartMs,
         gapEndMs,
         durationMs: Math.max(durationMs, remainingMs),
@@ -148,12 +185,13 @@ export function getInstrumentalGapInfo(
       };
     }
 
-    if (durationMs < minGapMs) {
+    if (durationMs <= minGapMs) {
       return NO_INSTRUMENTAL_GAP;
     }
 
     return {
       isInstrumental: true,
+      isOutro: false,
       gapStartMs,
       gapEndMs,
       durationMs,
@@ -163,36 +201,70 @@ export function getInstrumentalGapInfo(
     };
   }
 
+  // After the final lyric line has finished singing, clear the stage like a real videoke outro
   if (activeIdx >= lines.length - 1) {
+    const lastLine = lines[lines.length - 1]!;
+    const lastVocalEndMs = estimateLineVocalEndMs(lastLine);
+    const outroStartMs =
+      lastLine.text.trim().length === 0 ? lastLine.timeMs : lastVocalEndMs + OUTRO_HIDE_GRACE_MS;
+    if (effectiveTimeMs >= outroStartMs) {
+      return {
+        isInstrumental: true,
+        isOutro: true,
+        gapStartMs: outroStartMs,
+        gapEndMs: outroStartMs,
+        durationMs: Math.max(0, effectiveTimeMs - outroStartMs),
+        remainingMs: 0,
+        progress: 1,
+        nextLineIndex: -1,
+      };
+    }
     return NO_INSTRUMENTAL_GAP;
   }
 
-  const currentLine = lines[activeIdx];
+  const currentLine = lines[activeIdx]!;
   let nextIdx = activeIdx + 1;
 
-  // If the current cue is an empty instrumental marker, look ahead to the next sung line
-  if (currentLine.text.trim().length === 0) {
-    while (nextIdx < lines.length && lines[nextIdx].text.trim().length === 0) {
-      nextIdx += 1;
+  // Skip any empty instrumental markers to find the next sung lyric line
+  while (nextIdx < lines.length && lines[nextIdx]!.text.trim().length === 0) {
+    nextIdx += 1;
+  }
+  if (nextIdx >= lines.length) {
+    const vocalEndMs = estimateLineVocalEndMs(currentLine);
+    const outroStartMs =
+      currentLine.text.trim().length === 0
+        ? currentLine.timeMs
+        : vocalEndMs + OUTRO_HIDE_GRACE_MS;
+    if (effectiveTimeMs >= outroStartMs) {
+      return {
+        isInstrumental: true,
+        isOutro: true,
+        gapStartMs: outroStartMs,
+        gapEndMs: outroStartMs,
+        durationMs: Math.max(0, effectiveTimeMs - outroStartMs),
+        remainingMs: 0,
+        progress: 1,
+        nextLineIndex: -1,
+      };
     }
-    if (nextIdx >= lines.length) {
-      return NO_INSTRUMENTAL_GAP;
-    }
+    return NO_INSTRUMENTAL_GAP;
   }
 
+  const gapEndMs = lines[nextIdx]!.timeMs;
+  const vocalEndMs = estimateLineVocalEndMs(currentLine, gapEndMs);
   const gapStartMs =
     currentLine.text.trim().length === 0
       ? currentLine.timeMs
-      : (currentLine.endTimeMs ?? currentLine.timeMs);
-  const gapEndMs = lines[nextIdx].timeMs;
+      : Math.min(gapEndMs, vocalEndMs + POST_LINE_GRACE_MS);
   const durationMs = gapEndMs - gapStartMs;
 
-  if (durationMs < minGapMs || effectiveTimeMs < gapStartMs || effectiveTimeMs >= gapEndMs) {
+  if (durationMs <= minGapMs || effectiveTimeMs < gapStartMs || effectiveTimeMs >= gapEndMs) {
     return NO_INSTRUMENTAL_GAP;
   }
 
   return {
     isInstrumental: true,
+    isOutro: false,
     gapStartMs,
     gapEndMs,
     durationMs,

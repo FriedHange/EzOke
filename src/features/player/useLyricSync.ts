@@ -18,6 +18,7 @@ export interface LyricSyncState {
 
 const INITIAL_GAP: InstrumentalGapInfo = {
   isInstrumental: false,
+  isOutro: false,
   gapStartMs: 0,
   gapEndMs: 0,
   durationMs: 0,
@@ -52,6 +53,7 @@ export function useLyricSync(): LyricSyncState {
     activeLineIndex: -1,
     activeWordIndex: -1,
     isInstrumental: false,
+    isOutro: false,
     remainingSec: -1,
     nextLineIndex: -1,
   });
@@ -66,6 +68,7 @@ export function useLyricSync(): LyricSyncState {
           activeLineIndex: -1,
           activeWordIndex: -1,
           isInstrumental: false,
+          isOutro: false,
           remainingSec: -1,
           nextLineIndex: -1,
         };
@@ -95,6 +98,7 @@ export function useLyricSync(): LyricSyncState {
       prev.activeLineIndex !== activeLineIndex ||
       prev.activeWordIndex !== activeWordIndex ||
       prev.isInstrumental !== instrumentalGap.isInstrumental ||
+      prev.isOutro !== Boolean(instrumentalGap.isOutro) ||
       prev.remainingSec !== remainingSec ||
       prev.nextLineIndex !== instrumentalGap.nextLineIndex
     ) {
@@ -102,6 +106,7 @@ export function useLyricSync(): LyricSyncState {
         activeLineIndex,
         activeWordIndex,
         isInstrumental: instrumentalGap.isInstrumental,
+        isOutro: Boolean(instrumentalGap.isOutro),
         remainingSec,
         nextLineIndex: instrumentalGap.nextLineIndex,
       };
@@ -118,6 +123,7 @@ export function useLyricSync(): LyricSyncState {
       activeLineIndex: -1,
       activeWordIndex: -1,
       isInstrumental: false,
+      isOutro: false,
       remainingSec: -1,
       nextLineIndex: -1,
     };

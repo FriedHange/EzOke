@@ -137,6 +137,59 @@ interface UnisonEnvelopeResponse extends UnisonItemPayload {
   results?: UnisonItemPayload[];
 }
 
+const LYRICS_PROXY_ALLOWED_HOSTS = new Set([
+  'unison.betterlyrics.org',
+  'unison.boidu.dev',
+  'api.betterlyrics.org',
+  'lyrics-api.boidu.dev',
+  'lyrics-api.binimum.org',
+  'lyricsplus.binimum.org',
+  'lrc.red',
+]);
+
+function shouldUseLyricsProxy(url: string): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  const env = (import.meta as { env?: Record<string, string | undefined> }).env;
+  if (env?.MODE === 'test') {
+    return false;
+  }
+  const protocol = window.location?.protocol;
+  if (protocol !== 'http:' && protocol !== 'https:') {
+    return false;
+  }
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' && LYRICS_PROXY_ALLOWED_HOSTS.has(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function createBrowserAwareFetch(customFetchFn?: typeof fetch): typeof fetch {
+  if (customFetchFn) {
+    return customFetchFn;
+  }
+  const baseFetch = globalThis.fetch.bind(globalThis);
+  return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (shouldUseLyricsProxy(url)) {
+      try {
+        const proxyUrl = `/api/lyrics-proxy?url=${encodeURIComponent(url)}`;
+        const proxied = await baseFetch(proxyUrl, init);
+        const contentType = (proxied.headers.get('content-type') ?? '').toLowerCase();
+        if (!contentType.includes('text/html') && proxied.status !== 502 && proxied.status !== 503) {
+          return proxied;
+        }
+      } catch {
+        // Fall through to direct fetch when proxy route is unavailable.
+      }
+    }
+    return baseFetch(input, init);
+  };
+}
+
 function isOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
@@ -476,7 +529,7 @@ function resolveBetterLyricsEnv(options?: BetterLyricsProviderOptions): {
   return {
     baseUrls,
     apiKey: (options?.apiKey ?? envKey).trim(),
-    fetchFn: options?.fetchFn ?? globalThis.fetch.bind(globalThis),
+    fetchFn: createBrowserAwareFetch(options?.fetchFn),
     timeoutMs: options?.timeoutMs ?? REQUEST_TIMEOUT_MS,
   };
 }
@@ -611,7 +664,7 @@ export class UnisonProvider implements LyricsProvider {
     const primary = (options?.baseUrl ?? envBase).replace(/\/+$/, '');
     const fallback = (options?.fallbackBaseUrl ?? FALLBACK_UNISON_BASE_URL).replace(/\/+$/, '');
     this.baseUrls = primary === fallback ? [primary] : [primary, fallback];
-    this.fetchFn = options?.fetchFn ?? globalThis.fetch.bind(globalThis);
+    this.fetchFn = createBrowserAwareFetch(options?.fetchFn);
     this.timeoutMs = options?.timeoutMs ?? REQUEST_TIMEOUT_MS;
   }
 
@@ -933,7 +986,7 @@ export class BiniLyricsProvider implements LyricsProvider {
 
     this.binimumBaseUrl = (options?.binimumBaseUrl ?? envBinimum).replace(/\/+$/, '');
     this.lyricsPlusBaseUrl = (options?.lyricsPlusBaseUrl ?? envLyricsPlus).replace(/\/+$/, '');
-    this.fetchFn = options?.fetchFn ?? globalThis.fetch.bind(globalThis);
+    this.fetchFn = createBrowserAwareFetch(options?.fetchFn);
     this.timeoutMs = options?.timeoutMs ?? REQUEST_TIMEOUT_MS;
   }
 

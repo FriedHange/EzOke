@@ -709,6 +709,41 @@ export class LyricsService {
       }
     }
 
+    // If the user searched without an artist (so Portato/Better Lyrics/Legato had no title+artist pair),
+    // use the top resolved title+artist from Unison/BiniLyrics/LRCLib to query those providers too.
+    const missingStructuredArtist = !structured?.artist?.trim();
+    if (
+      missingStructuredArtist &&
+      combined.length > 0 &&
+      (!portatoResult.ok || portatoResult.value.length === 0) &&
+      (!betterLyricsResult.ok || betterLyricsResult.value.length === 0) &&
+      (!legatoResult.ok || legatoResult.value.length === 0)
+    ) {
+      const seed = combined.find((item) => item.title.trim() && isMeaningfulArtist(item.artist));
+      if (seed) {
+        const inferredStructured: LyricsStructuredQuery = {
+          title: seed.title.trim(),
+          artist: seed.artist.trim(),
+        };
+        const [extraPortato, extraBetterLyrics, extraLegato] = await Promise.all([
+          this.portato
+            ? this.portato.search(query, durationSec, inferredStructured)
+            : Promise.resolve(ok([])),
+          this.betterLyrics
+            ? this.betterLyrics.search(query, durationSec, inferredStructured)
+            : Promise.resolve(ok([])),
+          this.legato
+            ? this.legato.search(query, durationSec, inferredStructured)
+            : Promise.resolve(ok([])),
+        ]);
+        for (const extraRes of [extraPortato, extraBetterLyrics, extraLegato]) {
+          if (extraRes.ok && extraRes.value.length > 0) {
+            addCandidates(extraRes.value);
+          }
+        }
+      }
+    }
+
     const sortCandidates = (items: LyricsCandidate[]) => {
       items.sort((a, b) => {
         const aTier = hasWordTiming(a.document) ? 2 : a.isSynced ? 1 : 0;
