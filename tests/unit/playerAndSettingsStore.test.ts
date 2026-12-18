@@ -53,6 +53,21 @@ describe('playerStore', () => {
     expect(usePlayerStore.getState().getCurrentTimeMs()).toBe(42350);
   });
 
+  it('applies unsynced lyrics when plainText is omitted', async () => {
+    const applied = await usePlayerStore.getState().applyLyrics({
+      id: 'lyrics-1',
+      title: 'Test Song',
+      artist: 'Test Artist',
+      isSynced: false,
+      lines: [],
+      source: 'manual',
+      updatedAt: Date.now(),
+    });
+
+    expect(applied.ok).toBe(true);
+    expect(usePlayerStore.getState().lyricsDoc?.plainText).toBeUndefined();
+  });
+
   it('loads track, wires playback controls, and clamps syncOffsetMs', async () => {
     const sampleTrack: Track = {
       id: 'track-1',
