@@ -193,7 +193,7 @@ describe('Functional Songbook Database & CRUD Drawer', () => {
     expect(screen.getByText('Song 1')).toBeInTheDocument();
     expect(screen.queryByText('Song 70')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /load more songs · 15 more/i }));
+    await user.click(screen.getByRole('button', { name: /load more songs \(15 remaining\)/i }));
     expect(screen.getByText('Showing 75 of 75 songs')).toBeInTheDocument();
     expect(screen.getByText('Song 70')).toBeInTheDocument();
   });

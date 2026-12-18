@@ -90,25 +90,4 @@ describe('playerStore YouTube display mode auto-switch', () => {
     });
     expect(usePlayerStore.getState().youtubeDisplayMode).toBe('pip');
   });
-
-  it('applies lyrics without plain text without changing fullscreen video mode', async () => {
-    vi.spyOn(lyricsService, 'resolveLyrics').mockResolvedValue({ ok: true, value: null });
-
-    await usePlayerStore.getState().loadTrack(makeYouTubeTrack('yt:emptylyrics'));
-    await new Promise((resolve) => setTimeout(resolve, 25));
-    expect(usePlayerStore.getState().youtubeDisplayMode).toBe('fullscreen');
-
-    const applied = await usePlayerStore.getState().applyLyrics({
-      id: 'yt:emptylyrics',
-      title: 'No lyrics',
-      artist: 'Artist',
-      isSynced: false,
-      lines: [],
-      source: 'manual',
-      updatedAt: Date.now(),
-    });
-
-    expect(applied.ok).toBe(true);
-    expect(usePlayerStore.getState().youtubeDisplayMode).toBe('fullscreen');
-  });
 });

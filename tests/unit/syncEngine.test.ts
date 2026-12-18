@@ -24,6 +24,12 @@ const SAMPLE_LINES: LyricLine[] = [
   { timeMs: 33000, text: 'Final line' },
 ];
 
+const LONG_GAP_LINES: LyricLine[] = [
+  { timeMs: 14000, endTimeMs: 18000, text: 'First line after long intro' },
+  { timeMs: 32000, endTimeMs: 36000, text: 'After long instrumental break' },
+  { timeMs: 38000, text: 'Final line' },
+];
+
 describe('syncEngine', () => {
   it('returns -1 before first line, exact index during line, and last index after final line', () => {
     expect(findActiveLineIndex([], 5000)).toBe(-1);
@@ -82,34 +88,42 @@ describe('syncEngine', () => {
     expect(findActiveWordIndex(elrcLine, 13999)).toBe(2);
   });
 
-  it('detects intro and inter-line instrumental breaks >= 8000ms', () => {
-    // Intro gap: 0 -> 10000ms (10s >= 8s)
-    const intro = getInstrumentalGapInfo(SAMPLE_LINES, 2500);
+  it('detects intro and inter-line instrumental breaks strictly > 10000ms and clears outro', () => {
+    // Exactly 10s intro (0 -> 10000ms) does not exceed 10s threshold -> not instrumental
+    expect(getInstrumentalGapInfo(SAMPLE_LINES, 2500).isInstrumental).toBe(false);
+
+    // Long intro gap: 0 -> 14000ms (> 10s)
+    const intro = getInstrumentalGapInfo(LONG_GAP_LINES, 3500);
     expect(intro.isInstrumental).toBe(true);
+    expect(intro.isOutro).toBe(false);
     expect(intro.gapStartMs).toBe(0);
-    expect(intro.gapEndMs).toBe(10000);
-    expect(intro.remainingMs).toBe(7500);
+    expect(intro.gapEndMs).toBe(14000);
+    expect(intro.remainingMs).toBe(10500);
     expect(intro.progress).toBeCloseTo(0.25);
     expect(intro.nextLineIndex).toBe(0);
 
     // During line 0..1 (short 1s gap between 14000 and 15000) -> not instrumental
     expect(getInstrumentalGapInfo(SAMPLE_LINES, 14500).isInstrumental).toBe(false);
 
-    // Inter-line gap between 18000 and 28000 (10s >= 8s)
-    const midBreak = getInstrumentalGapInfo(SAMPLE_LINES, 23000);
+    // Long inter-line gap between 18000 (+ 500ms grace = 18500) and 32000 (13.5s > 10s)
+    const midBreak = getInstrumentalGapInfo(LONG_GAP_LINES, 25250);
     expect(midBreak.isInstrumental).toBe(true);
-    expect(midBreak.gapStartMs).toBe(18000);
-    expect(midBreak.gapEndMs).toBe(28000);
-    expect(midBreak.durationMs).toBe(10000);
-    expect(midBreak.remainingMs).toBe(5000);
+    expect(midBreak.isOutro).toBe(false);
+    expect(midBreak.gapStartMs).toBe(18500);
+    expect(midBreak.gapEndMs).toBe(32000);
+    expect(midBreak.durationMs).toBe(13500);
+    expect(midBreak.remainingMs).toBe(6750);
     expect(midBreak.progress).toBeCloseTo(0.5);
-    expect(midBreak.nextLineIndex).toBe(2);
+    expect(midBreak.nextLineIndex).toBe(1);
 
-    // While singing line 1 (15000..18000 before endTimeMs) -> not instrumental yet
-    expect(getInstrumentalGapInfo(SAMPLE_LINES, 16000).isInstrumental).toBe(false);
+    // While singing line 0 (14000..18000 before endTimeMs) -> not instrumental yet
+    expect(getInstrumentalGapInfo(LONG_GAP_LINES, 16000).isInstrumental).toBe(false);
 
-    // After final line -> not instrumental
-    expect(getInstrumentalGapInfo(SAMPLE_LINES, 45000).isInstrumental).toBe(false);
+    // After final line finishes singing + outro grace -> marks outro pause to clear lyrics
+    const outro = getInstrumentalGapInfo(LONG_GAP_LINES, 50000);
+    expect(outro.isInstrumental).toBe(true);
+    expect(outro.isOutro).toBe(true);
+    expect(outro.nextLineIndex).toBe(-1);
   });
 
   it('treats empty spacer cues as instrumental break markers', () => {
