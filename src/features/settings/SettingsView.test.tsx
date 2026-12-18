@@ -86,10 +86,10 @@ describe('SettingsView', () => {
     await user.click(screen.getByRole('switch', { name: /Require Host approval for new guests/i }));
     expect(updateSecuritySpy).toHaveBeenCalledWith({ requireHostApproval: true });
 
-    fireEvent.change(screen.getByLabelText('Custom -1 Song Catalog URL'), {
+    fireEvent.change(screen.getByLabelText('Self-Hosted -1 Catalog URL (JSON index)'), {
       target: { value: 'https://nas.local/catalog.json' },
     });
-    fireEvent.change(screen.getByLabelText('Offline Wi-Fi Server URL'), {
+    fireEvent.change(screen.getByLabelText('Offline LAN WebSocket Relay URL'), {
       target: { value: 'ws://192.168.1.20:8787' },
     });
     await user.click(screen.getByRole('button', { name: 'Save endpoints' }));

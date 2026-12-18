@@ -375,15 +375,17 @@ describe('YouTubeSearchView (4-tier non-YouTube-first)', () => {
     );
 
     // Online Karaoke Search and zero-key URL paste are immediately visible (no collapsed accordion)
-    expect(screen.getByRole('heading', { name: 'Online Karaoke Search' })).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: 'Paste YouTube Link or Video ID' }),
+      screen.getByText(/online karaoke search \(youtube \+ auto-matched app lyrics\)/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/paste youtube link or video id \(works without api key\)/i),
     ).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/search karaoke tracks/i), {
       target: { value: 'Open Arms' },
     });
-    fireEvent.change(screen.getByLabelText(/^singer name$/i), {
+    fireEvent.change(screen.getByLabelText(/singer name \(optional\)/i), {
       target: { value: 'Ava' },
     });
     await user.click(screen.getByRole('button', { name: /^search$/i }));
@@ -402,7 +404,7 @@ describe('YouTubeSearchView (4-tier non-YouTube-first)', () => {
     expect(screen.getByText('Custom Stage')).toBeInTheDocument();
     expect(screen.getByText('Opens Video')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /reserve open arms/i }));
+    await user.click(screen.getByRole('button', { name: /add open arms to queue/i }));
     expect(useQueueStore.getState().items).toHaveLength(1);
     expect(useQueueStore.getState().items[0].addedBy).toBe('Ava');
 
@@ -462,9 +464,9 @@ describe('YouTubeSearchView (4-tier non-YouTube-first)', () => {
     fireEvent.change(input, { target: { value: 'Take On Me' } });
     fireEvent.submit(input.closest('form') as HTMLFormElement);
 
-    expect(await screen.findByText('Online keyword search unavailable')).toBeInTheDocument();
+    expect(await screen.findByText(/youtube search requires an api key/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/keyword search is not set up on this host yet/i),
+      screen.getByText(/paste youtube link or video id \(works without api key\)/i),
     ).toBeInTheDocument();
 
     // Validation check on invalid input
@@ -535,7 +537,7 @@ describe('YouTubeSearchView (4-tier non-YouTube-first)', () => {
     fireEvent.submit(input.closest('form') as HTMLFormElement);
 
     expect(await screen.findByText(/youtube search failed/i)).toBeInTheDocument();
-    expect(screen.getByText(/could not load online search results right now/i)).toBeInTheDocument();
+    expect(screen.getByText(/verify youtube data api v3 is enabled/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^force video$/i }));
     fireEvent.change(screen.getByLabelText(/youtube link or video id/i), {

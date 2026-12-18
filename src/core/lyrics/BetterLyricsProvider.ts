@@ -790,12 +790,47 @@ export class UnisonProvider implements LyricsProvider {
       return err(createAppError('NETWORK_OFFLINE', 'Offline mode: cannot reach Unison lyrics.'));
     }
 
+    const videoId = structured?.videoId?.trim();
     const q = [structured?.artist?.trim(), structured?.title?.trim()]
       .filter(Boolean)
       .join(' ')
       .trim() || query.trim();
-    if (!q) {
+    if (!q && !videoId) {
       return ok([]);
+    }
+
+    const candidates: LyricsCandidate[] = [];
+    const seenIds = new Set<string>();
+    const pushCandidate = (cand: LyricsCandidate) => {
+      if (seenIds.has(cand.id)) {
+        return;
+      }
+      seenIds.add(cand.id);
+      candidates.push(cand);
+    };
+
+    if (videoId) {
+      const byVid = await this.getByMetadataOrVideo({
+        videoId,
+        title: structured?.title?.trim() ?? '',
+        artist: structured?.artist?.trim() ?? '',
+        durationSec,
+      });
+      if (byVid.ok && byVid.value && (byVid.value.lines.length > 0 || byVid.value.plainText?.trim())) {
+        pushCandidate(
+          buildSearchCandidate(
+            byVid.value,
+            'unison',
+            `vid-${videoId}`,
+            'unison',
+            byVid.value.durationSec ?? durationSec,
+          ),
+        );
+      }
+    }
+
+    if (!q) {
+      return ok(candidates);
     }
 
     for (const baseUrl of this.baseUrls) {
@@ -820,7 +855,6 @@ export class UnisonProvider implements LyricsProvider {
             ? envelope.results
             : [];
 
-        const candidates: LyricsCandidate[] = [];
         for (let idx = 0; idx < Math.min(rows.length, 6); idx += 1) {
           const row = rows[idx]!;
           const doc = parseProviderPayload(
@@ -834,11 +868,11 @@ export class UnisonProvider implements LyricsProvider {
             'unison',
           );
           if (doc && (doc.lines.length > 0 || doc.plainText?.trim())) {
-            candidates.push(
+            pushCandidate(
               buildSearchCandidate(
                 doc,
                 'unison',
-                String(row.id ?? row.videoId ?? idx),
+                String(row.id ?? row.videoId ?? `row-${idx}`),
                 'unison',
                 row.duration ?? durationSec,
               ),
@@ -848,6 +882,9 @@ export class UnisonProvider implements LyricsProvider {
         return ok(candidates);
       } catch (error) {
         if (isTimeoutError(error)) {
+          if (candidates.length > 0) {
+            return ok(candidates);
+          }
           return err(createAppError('NETWORK_TIMEOUT', 'Unison search timed out.', error));
         }
       } finally {
@@ -855,7 +892,7 @@ export class UnisonProvider implements LyricsProvider {
       }
     }
 
-    return ok([]);
+    return ok(candidates);
   }
 }
 
@@ -1291,9 +1328,9 @@ export class BiniLyricsProvider implements LyricsProvider {
           })),
         );
 
-        for (const { hit, doc } of fetchedTtml) {
-          pushDoc(doc, hit.isrc || hit.id || 'lrc-red', hit.duration ?? durationSec);
-        }
+        fetchedTtml.forEach(({ hit, doc }, idx) => {
+          pushDoc(doc, hit.isrc || hit.id || `lrc-red-${idx}`, hit.duration ?? durationSec);
+        });
 
         if (!candidates.some((c) => hasWordTiming(c.document))) {
           const lpDoc = await this.fetchLyricsPlus({
@@ -1303,14 +1340,27 @@ export class BiniLyricsProvider implements LyricsProvider {
           }).catch(() => null);
           pushDoc(lpDoc, 'lyricsplus', durationSec);
         }
-      } else {
-        const effectiveQuery = (structuredTitle || query).trim();
-        if (!effectiveQuery) {
+      }
+
+      // Fall back to LyricsPlus catalog search whenever exact lookup found nothing
+      // (e.g. artist typo like "Rob Daniel" vs "Rob Deniel", or title-only search).
+      if (candidates.length === 0) {
+        const primaryCatalogQuery = (query || structuredTitle).trim();
+        if (!primaryCatalogQuery) {
           return ok([]);
         }
-        const catalogHits = await this.searchLyricsPlusCatalog(effectiveQuery).catch(
+        let catalogHits = await this.searchLyricsPlusCatalog(primaryCatalogQuery).catch(
           () => [] as LyricsPlusSonglistEntry[],
         );
+        if (
+          catalogHits.length === 0 &&
+          structuredTitle &&
+          structuredTitle.toLowerCase() !== primaryCatalogQuery.toLowerCase()
+        ) {
+          catalogHits = await this.searchLyricsPlusCatalog(structuredTitle).catch(
+            () => [] as LyricsPlusSonglistEntry[],
+          );
+        }
         const topEntries = [...catalogHits]
           .filter((entry) => Boolean(entry.title?.trim() && entry.artist?.trim()))
           .sort((a, b) => {

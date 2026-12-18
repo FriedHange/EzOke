@@ -23,6 +23,7 @@ export interface LyricsCandidate {
 export interface LyricsStructuredQuery {
   title?: string;
   artist?: string;
+  videoId?: string;
 }
 
 export interface LyricsProvider {

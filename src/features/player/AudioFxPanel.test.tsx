@@ -58,7 +58,7 @@ describe('AudioFxPanel', () => {
 
     render(<AudioFxPanel />);
 
-    expect(screen.getByText('Effects active')).toBeInTheDocument();
+    expect(screen.getByText('Local DSP active')).toBeInTheDocument();
     expect(screen.getByText(/Wear headphones/i)).toBeInTheDocument();
     expect(screen.getByLabelText('Music gain')).toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: /Vocal reduction/i })).toBeNull();
@@ -76,7 +76,7 @@ describe('AudioFxPanel', () => {
 
     render(<AudioFxPanel />);
 
-    expect(screen.getByText('YouTube audio')).toBeInTheDocument();
+    expect(screen.getByText('YouTube isolated')).toBeInTheDocument();
     expect(
       screen.getByText(/Audio FX and mic monitoring apply to local audio and video files only/i),
     ).toBeInTheDocument();

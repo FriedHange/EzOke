@@ -201,7 +201,7 @@ describe('ClientRemoteView', () => {
     expect(reserveMock).toHaveBeenCalledWith(CATALOG_TRACKS[1], 'normal');
 
     // Tab 3: Queue allows canceling own item only
-    await user.click(screen.getByRole('button', { name: /queue · 2/i }));
+    await user.click(screen.getByRole('button', { name: /queue \(2\)/i }));
     const queueList = screen.getByRole('list', { name: /queued tracks/i });
     expect(
       within(queueList).getByRole('button', { name: /remove buwan from queue/i }),

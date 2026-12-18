@@ -53,8 +53,8 @@ function hasWordTiming(doc: LyricsDocument): boolean {
   return doc.lines.some((line) => Array.isArray(line.words) && line.words.length > 0);
 }
 
-function hasUsableLyrics(doc: LyricsDocument | null | undefined): doc is LyricsDocument {
-  return Boolean(doc && (doc.lines.length > 0 || doc.plainText?.trim()));
+function hasUsableLines(doc: LyricsDocument | null | undefined): doc is LyricsDocument {
+  return Boolean(doc && doc.lines.length > 0);
 }
 
 export class LyricsService {
@@ -135,7 +135,7 @@ export class LyricsService {
         if (!byVid.ok && byVid.error.code === 'NETWORK_OFFLINE') {
           return { doc: null, plainFallback, offlineError: byVid };
         }
-        if (byVid.ok && hasUsableLyrics(byVid.value)) {
+        if (byVid.ok && hasUsableLines(byVid.value)) {
           if (byVid.value.isSynced) {
             return { doc: byVid.value, plainFallback };
           }
@@ -156,7 +156,7 @@ export class LyricsService {
         if (!res.ok && res.error.code === 'NETWORK_OFFLINE') {
           return { doc: null, plainFallback, offlineError: res };
         }
-        if (res.ok && hasUsableLyrics(res.value)) {
+        if (res.ok && hasUsableLines(res.value)) {
           if (res.value.isSynced) {
             return { doc: res.value, plainFallback };
           }
@@ -179,7 +179,7 @@ export class LyricsService {
         if (!res.ok && res.error.code === 'NETWORK_OFFLINE') {
           return { doc: null, plainFallback, offlineError: res };
         }
-        if (res.ok && hasUsableLyrics(res.value)) {
+        if (res.ok && hasUsableLines(res.value)) {
           if (res.value.isSynced) {
             return { doc: res.value, plainFallback };
           }
@@ -202,7 +202,7 @@ export class LyricsService {
         if (!res.ok && res.error.code === 'NETWORK_OFFLINE') {
           return { doc: null, plainFallback, offlineError: res };
         }
-        if (res.ok && hasUsableLyrics(res.value)) {
+        if (res.ok && hasUsableLines(res.value)) {
           if (res.value.isSynced) {
             return { doc: res.value, plainFallback };
           }
@@ -225,7 +225,7 @@ export class LyricsService {
         if (!res.ok && res.error.code === 'NETWORK_OFFLINE') {
           return { doc: null, plainFallback, offlineError: res };
         }
-        if (res.ok && hasUsableLyrics(res.value)) {
+        if (res.ok && hasUsableLines(res.value)) {
           if (res.value.isSynced) {
             return { doc: res.value, plainFallback };
           }
@@ -265,7 +265,7 @@ export class LyricsService {
       if (!res.ok && res.error.code === 'NETWORK_OFFLINE') {
         return { doc: null, plainFallback, offlineError: res };
       }
-      if (res.ok && hasUsableLyrics(res.value)) {
+      if (res.ok && hasUsableLines(res.value)) {
         if (res.value.isSynced) {
           return { doc: res.value, plainFallback };
         }
@@ -428,7 +428,7 @@ export class LyricsService {
           artist: pair.artist,
           durationSec,
         });
-        if (exactResult.ok && hasUsableLyrics(exactResult.value)) {
+        if (exactResult.ok && hasUsableLines(exactResult.value)) {
           if (exactResult.value.isSynced) {
             const upgraded = await this.tryUpgradeToWordSynced(
               exactResult.value,
@@ -466,7 +466,7 @@ export class LyricsService {
             );
             return this.saveTrackLyrics(track, upgraded ?? candidateDoc);
           }
-          if (!plainFallback && hasUsableLyrics(candidateDoc)) {
+          if (!plainFallback && hasUsableLines(candidateDoc)) {
             plainFallback = candidateDoc;
           }
         }
@@ -499,7 +499,7 @@ export class LyricsService {
           artist: parsed.artist,
           durationSec,
         });
-        if (proxyResult.ok && hasUsableLyrics(proxyResult.value)) {
+        if (proxyResult.ok && hasUsableLines(proxyResult.value)) {
           if (proxyResult.value.isSynced) {
             return this.saveTrackLyrics(track, proxyResult.value);
           }
@@ -551,7 +551,7 @@ export class LyricsService {
         durationSec,
       });
 
-      if (exactResult.ok && hasUsableLyrics(exactResult.value)) {
+      if (exactResult.ok && hasUsableLines(exactResult.value)) {
         if (exactResult.value.isSynced) {
           const upgraded = await this.tryUpgradeToWordSynced(
             exactResult.value,
@@ -586,7 +586,7 @@ export class LyricsService {
           );
           return this.saveTrackLyrics(track, upgraded ?? bestCandidate.document);
         }
-        if (!plainFallback && hasUsableLyrics(bestCandidate.document)) {
+        if (!plainFallback && hasUsableLines(bestCandidate.document)) {
           plainFallback = bestCandidate.document;
         }
       }
@@ -620,7 +620,7 @@ export class LyricsService {
         album: track.album,
         durationSec,
       });
-      if (proxyResult.ok && hasUsableLyrics(proxyResult.value)) {
+      if (proxyResult.ok && hasUsableLines(proxyResult.value)) {
         if (proxyResult.value.isSynced) {
           return this.saveTrackLyrics(track, proxyResult.value);
         }
@@ -677,15 +677,28 @@ export class LyricsService {
 
     const combined: LyricsCandidate[] = [];
     const seen = new Set<string>();
+    const contentFingerprint = (doc: LyricsDocument): string => {
+      const lines = doc.lines;
+      if (lines.length === 0) {
+        return `plain:${(doc.plainText ?? '').trim().slice(0, 80).toLowerCase()}`;
+      }
+      const first = lines[0]!;
+      const mid = lines[Math.floor(lines.length / 2)]!;
+      const last = lines[lines.length - 1]!;
+      return [
+        lines.length,
+        `${Math.round(first.timeMs / 250)}:${first.text.trim().toLowerCase()}`,
+        `${Math.round(mid.timeMs / 250)}:${mid.text.trim().toLowerCase()}`,
+        `${Math.round(last.timeMs / 250)}:${last.text.trim().toLowerCase()}`,
+      ].join('|');
+    };
     const addCandidates = (items: LyricsCandidate[]) => {
       for (const item of items) {
         const key = [
           item.source,
-          item.title.trim().toLowerCase(),
-          item.artist.trim().toLowerCase(),
           item.isSynced ? '1' : '0',
           hasWordTiming(item.document) ? 'w' : 'l',
-          item.document.lines.length,
+          contentFingerprint(item.document),
         ].join('::');
         if (seen.has(key)) {
           continue;
@@ -709,17 +722,45 @@ export class LyricsService {
       }
     }
 
-    // If the user searched without an artist (so Portato/Better Lyrics/Legato had no title+artist pair),
-    // use the top resolved title+artist from Unison/BiniLyrics/LRCLib to query those providers too.
-    const missingStructuredArtist = !structured?.artist?.trim();
+    // If the user typed both title + artist and got zero results (e.g. slight artist typo
+    // like "Rob Daniel" vs "Rob Deniel", or a YouTube channel name), retry fuzzy providers with title only.
+    const rawTitle = structured?.title?.trim() ?? '';
+    const rawArtist = structured?.artist?.trim() ?? '';
+    if (combined.length === 0 && rawTitle && rawArtist) {
+      const titleOnlyStructured: LyricsStructuredQuery = {
+        title: rawTitle,
+        ...(structured?.videoId ? { videoId: structured.videoId } : {}),
+      };
+      const [fallbackUnison, fallbackBini, fallbackLrclib] = await Promise.all([
+        this.unison
+          ? this.unison.search(rawTitle, durationSec, titleOnlyStructured)
+          : Promise.resolve(ok([])),
+        this.biniLyrics
+          ? this.biniLyrics.search(rawTitle, durationSec, titleOnlyStructured)
+          : Promise.resolve(ok([])),
+        this.lrclib.search(rawTitle, durationSec),
+      ]);
+      for (const fbRes of [fallbackUnison, fallbackBini, fallbackLrclib]) {
+        if (fbRes.ok && fbRes.value.length > 0) {
+          addCandidates(fbRes.value);
+        }
+      }
+    }
+
+    // If Portato/Better Lyrics/Legato returned nothing (either because artist was omitted or had a typo),
+    // use the canonical title+artist from Unison/BiniLyrics/LRCLib to query them too.
     if (
-      missingStructuredArtist &&
       combined.length > 0 &&
       (!portatoResult.ok || portatoResult.value.length === 0) &&
       (!betterLyricsResult.ok || betterLyricsResult.value.length === 0) &&
       (!legatoResult.ok || legatoResult.value.length === 0)
     ) {
-      const seed = combined.find((item) => item.title.trim() && isMeaningfulArtist(item.artist));
+      const seed = combined.find(
+        (item) =>
+          item.title.trim() &&
+          isMeaningfulArtist(item.artist) &&
+          (!rawArtist || item.artist.trim().toLowerCase() !== rawArtist.toLowerCase()),
+      );
       if (seed) {
         const inferredStructured: LyricsStructuredQuery = {
           title: seed.title.trim(),

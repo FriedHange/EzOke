@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  BiniLyricsProvider,
   BetterLyricsProvider,
   parseLyricsPlusJson,
   UnisonProvider,
@@ -194,11 +193,11 @@ describe('parseTtml, LyricsPlus JSON, BetterLyricsProvider & UnisonProvider', ()
       return new Response('', { status: 404 });
     });
 
-    const provider = new BiniLyricsProvider({ fetchFn: fetchMock });
+    const provider = new BetterLyricsProvider({ fetchFn: fetchMock });
     const lrclibSpy = vi.fn();
     const service = new LyricsService({
       storage: storageRepository,
-      biniLyrics: provider,
+      betterLyrics: provider,
       unison: new UnisonProvider({ fetchFn: vi.fn(async () => new Response('', { status: 404 })) }),
       lrclib: { getExact: lrclibSpy, search: lrclibSpy } as unknown as LrclibProvider,
       proxy: new ProxyLyricsProvider({ baseUrl: '' }),
@@ -207,7 +206,7 @@ describe('parseTtml, LyricsPlus JSON, BetterLyricsProvider & UnisonProvider', ()
     const res = await service.resolveLyrics(makeTrack());
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(res.value?.source).toBe('binilyrics');
+      expect(res.value?.source).toBe('better-lyrics');
       expect(res.value?.album).toBe('Escape');
       expect(res.value?.lines[0]?.words?.length).toBe(4);
     }
@@ -276,7 +275,7 @@ describe('parseTtml, LyricsPlus JSON, BetterLyricsProvider & UnisonProvider', ()
       return new Response('', { status: 404 });
     });
 
-    const provider = new BiniLyricsProvider({ fetchFn: fetchMock });
+    const provider = new BetterLyricsProvider({ fetchFn: fetchMock });
     const exactRes = await provider.getExact({ title: 'Pantropiko', artist: 'BINI', durationSec: 225 });
     expect(exactRes.ok).toBe(true);
     if (exactRes.ok) {

@@ -398,6 +398,7 @@ function LyricsSearchModalContent({ onClose }: { onClose: () => void }) {
                             {candidate.album ? ` · ${candidate.album}` : ''}
                           </span>
                           <span className="kf-tabular shrink-0">
+                            {candidate.isSynced ? `${candidate.document.lines.length}L · ` : ''}
                             {candidate.durationSec !== undefined
                               ? formatTimeMs(candidate.durationSec * 1000)
                               : '--:--'}
