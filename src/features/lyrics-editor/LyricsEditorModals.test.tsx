@@ -240,7 +240,7 @@ describe('SyncEditorModal', () => {
     render(<SyncEditorModal open onClose={vi.fn()} />);
 
     await user.click(screen.getByRole('tab', { name: 'Lyrics Text' }));
-    const textarea = screen.getByLabelText('Lyrics Text / Enhanced LRC source');
+    const textarea = screen.getByLabelText('Timed lyrics text');
     fireEvent.change(textarea, {
       target: { value: '[00:05.00]Hello\n[00:10.00]World' },
     });
