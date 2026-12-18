@@ -90,4 +90,24 @@ describe('playerStore YouTube display mode auto-switch', () => {
     });
     expect(usePlayerStore.getState().youtubeDisplayMode).toBe('pip');
   });
+
+  it('handles unsynced lyrics documents without plain text', async () => {
+    vi.spyOn(lyricsService, 'resolveLyrics').mockResolvedValue({ ok: true, value: null });
+
+    await usePlayerStore.getState().loadTrack(makeYouTubeTrack('yt:missing-plain-text'));
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    const result = await usePlayerStore.getState().applyLyrics({
+      id: 'yt:missing-plain-text',
+      title: 'Manual',
+      artist: 'Artist',
+      isSynced: false,
+      lines: [],
+      source: 'manual',
+      updatedAt: Date.now(),
+    });
+
+    expect(result.ok).toBe(true);
+    expect(usePlayerStore.getState().youtubeDisplayMode).toBe('fullscreen');
+  });
 });
