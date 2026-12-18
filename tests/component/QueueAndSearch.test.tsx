@@ -376,16 +376,14 @@ describe('YouTubeSearchView (4-tier non-YouTube-first)', () => {
 
     // Online Karaoke Search and zero-key URL paste are immediately visible (no collapsed accordion)
     expect(
-      screen.getByText(/online karaoke search \(youtube \+ auto-matched app lyrics\)/i),
+      screen.getByRole('heading', { level: 1, name: /online karaoke search/i }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/paste youtube link or video id \(works without api key\)/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/paste youtube link or video id/i)).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/search karaoke tracks/i), {
       target: { value: 'Open Arms' },
     });
-    fireEvent.change(screen.getByLabelText(/singer name \(optional\)/i), {
+    fireEvent.change(screen.getByLabelText(/^singer name$/i), {
       target: { value: 'Ava' },
     });
     await user.click(screen.getByRole('button', { name: /^search$/i }));
@@ -404,7 +402,7 @@ describe('YouTubeSearchView (4-tier non-YouTube-first)', () => {
     expect(screen.getByText('Custom Stage')).toBeInTheDocument();
     expect(screen.getByText('Opens Video')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /add open arms to queue/i }));
+    await user.click(screen.getByRole('button', { name: /play open arms next/i }));
     expect(useQueueStore.getState().items).toHaveLength(1);
     expect(useQueueStore.getState().items[0].addedBy).toBe('Ava');
 
@@ -464,10 +462,9 @@ describe('YouTubeSearchView (4-tier non-YouTube-first)', () => {
     fireEvent.change(input, { target: { value: 'Take On Me' } });
     fireEvent.submit(input.closest('form') as HTMLFormElement);
 
-    expect(await screen.findByText(/youtube search requires an api key/i)).toBeInTheDocument();
-    expect(
-      screen.getByText(/paste youtube link or video id \(works without api key\)/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/online keyword search unavailable/i)).toBeInTheDocument();
+    expect(screen.getByText(/keyword search is not set up on this host yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/paste youtube link or video id/i)).toBeInTheDocument();
 
     // Validation check on invalid input
     const pasteInput = screen.getByLabelText(/youtube link or video id/i);
@@ -537,7 +534,9 @@ describe('YouTubeSearchView (4-tier non-YouTube-first)', () => {
     fireEvent.submit(input.closest('form') as HTMLFormElement);
 
     expect(await screen.findByText(/youtube search failed/i)).toBeInTheDocument();
-    expect(screen.getByText(/verify youtube data api v3 is enabled/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/could not load online search results right now/i),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^force video$/i }));
     fireEvent.change(screen.getByLabelText(/youtube link or video id/i), {
