@@ -53,8 +53,8 @@ function hasWordTiming(doc: LyricsDocument): boolean {
   return doc.lines.some((line) => Array.isArray(line.words) && line.words.length > 0);
 }
 
-function hasUsableLines(doc: LyricsDocument | null | undefined): doc is LyricsDocument {
-  return Boolean(doc && doc.lines.length > 0);
+function hasUsableLyrics(doc: LyricsDocument | null | undefined): doc is LyricsDocument {
+  return Boolean(doc && (doc.lines.length > 0 || doc.plainText?.trim()));
 }
 
 export class LyricsService {
@@ -135,7 +135,7 @@ export class LyricsService {
         if (!byVid.ok && byVid.error.code === 'NETWORK_OFFLINE') {
           return { doc: null, plainFallback, offlineError: byVid };
         }
-        if (byVid.ok && hasUsableLines(byVid.value)) {
+        if (byVid.ok && hasUsableLyrics(byVid.value)) {
           if (byVid.value.isSynced) {
             return { doc: byVid.value, plainFallback };
           }
@@ -156,7 +156,7 @@ export class LyricsService {
         if (!res.ok && res.error.code === 'NETWORK_OFFLINE') {
           return { doc: null, plainFallback, offlineError: res };
         }
-        if (res.ok && hasUsableLines(res.value)) {
+        if (res.ok && hasUsableLyrics(res.value)) {
           if (res.value.isSynced) {
             return { doc: res.value, plainFallback };
           }
@@ -179,7 +179,7 @@ export class LyricsService {
         if (!res.ok && res.error.code === 'NETWORK_OFFLINE') {
           return { doc: null, plainFallback, offlineError: res };
         }
-        if (res.ok && hasUsableLines(res.value)) {
+        if (res.ok && hasUsableLyrics(res.value)) {
           if (res.value.isSynced) {
             return { doc: res.value, plainFallback };
           }
@@ -202,7 +202,7 @@ export class LyricsService {
         if (!res.ok && res.error.code === 'NETWORK_OFFLINE') {
           return { doc: null, plainFallback, offlineError: res };
         }
-        if (res.ok && hasUsableLines(res.value)) {
+        if (res.ok && hasUsableLyrics(res.value)) {
           if (res.value.isSynced) {
             return { doc: res.value, plainFallback };
           }
@@ -225,7 +225,7 @@ export class LyricsService {
         if (!res.ok && res.error.code === 'NETWORK_OFFLINE') {
           return { doc: null, plainFallback, offlineError: res };
         }
-        if (res.ok && hasUsableLines(res.value)) {
+        if (res.ok && hasUsableLyrics(res.value)) {
           if (res.value.isSynced) {
             return { doc: res.value, plainFallback };
           }
@@ -265,7 +265,7 @@ export class LyricsService {
       if (!res.ok && res.error.code === 'NETWORK_OFFLINE') {
         return { doc: null, plainFallback, offlineError: res };
       }
-      if (res.ok && hasUsableLines(res.value)) {
+      if (res.ok && hasUsableLyrics(res.value)) {
         if (res.value.isSynced) {
           return { doc: res.value, plainFallback };
         }
@@ -428,7 +428,7 @@ export class LyricsService {
           artist: pair.artist,
           durationSec,
         });
-        if (exactResult.ok && hasUsableLines(exactResult.value)) {
+        if (exactResult.ok && hasUsableLyrics(exactResult.value)) {
           if (exactResult.value.isSynced) {
             const upgraded = await this.tryUpgradeToWordSynced(
               exactResult.value,
@@ -466,7 +466,7 @@ export class LyricsService {
             );
             return this.saveTrackLyrics(track, upgraded ?? candidateDoc);
           }
-          if (!plainFallback && hasUsableLines(candidateDoc)) {
+          if (!plainFallback && hasUsableLyrics(candidateDoc)) {
             plainFallback = candidateDoc;
           }
         }
@@ -499,7 +499,7 @@ export class LyricsService {
           artist: parsed.artist,
           durationSec,
         });
-        if (proxyResult.ok && hasUsableLines(proxyResult.value)) {
+        if (proxyResult.ok && hasUsableLyrics(proxyResult.value)) {
           if (proxyResult.value.isSynced) {
             return this.saveTrackLyrics(track, proxyResult.value);
           }
@@ -551,7 +551,7 @@ export class LyricsService {
         durationSec,
       });
 
-      if (exactResult.ok && hasUsableLines(exactResult.value)) {
+      if (exactResult.ok && hasUsableLyrics(exactResult.value)) {
         if (exactResult.value.isSynced) {
           const upgraded = await this.tryUpgradeToWordSynced(
             exactResult.value,
@@ -586,7 +586,7 @@ export class LyricsService {
           );
           return this.saveTrackLyrics(track, upgraded ?? bestCandidate.document);
         }
-        if (!plainFallback && hasUsableLines(bestCandidate.document)) {
+        if (!plainFallback && hasUsableLyrics(bestCandidate.document)) {
           plainFallback = bestCandidate.document;
         }
       }
@@ -620,7 +620,7 @@ export class LyricsService {
         album: track.album,
         durationSec,
       });
-      if (proxyResult.ok && hasUsableLines(proxyResult.value)) {
+      if (proxyResult.ok && hasUsableLyrics(proxyResult.value)) {
         if (proxyResult.value.isSynced) {
           return this.saveTrackLyrics(track, proxyResult.value);
         }

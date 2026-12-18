@@ -251,7 +251,7 @@ describe('Mobile Videoke UI (M1–M5 + RoleChoiceModal)', () => {
     useQueueStore.setState({ items: manyItems, currentQueueId: null, stopCurrent: stopSpy });
     render(<VideokeTopOsd onOpenRoom={vi.fn()} onOpenQueue={vi.fn()} />);
 
-    expect(screen.getByText(/Reserved \(10\):/i)).toBeInTheDocument();
+    expect(screen.getByText(/Reserved · 10:/i)).toBeInTheDocument();
     expect(screen.getByText('#8 10008')).toBeInTheDocument();
     expect(screen.getByText('+2 more')).toBeInTheDocument();
 
