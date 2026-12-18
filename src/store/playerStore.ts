@@ -702,7 +702,7 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
     const activeTrack = get().activeTrack;
     const cleanedDoc = stripParentheticalsFromDocument(doc);
     const hasSynced = Boolean(cleanedDoc.isSynced && cleanedDoc.lines.length > 0);
-    const hasRenderableLyrics = hasSynced || cleanedDoc.plainText.trim().length > 0;
+    const hasRenderableLyrics = hasSynced || (cleanedDoc.plainText?.trim().length ?? 0) > 0;
 
     if (!activeTrack) {
       const fallbackDoc: LyricsDocument = { ...cleanedDoc, updatedAt: Date.now() };
