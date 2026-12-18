@@ -400,7 +400,7 @@ describe('YouTubeSearchView (4-tier non-YouTube-first)', () => {
     expect(screen.getByText('Custom Stage')).toBeInTheDocument();
     expect(screen.getByText('Opens Video')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /add open arms to queue/i }));
+    await user.click(screen.getByRole('button', { name: /reserve open arms/i }));
     expect(useQueueStore.getState().items).toHaveLength(1);
     expect(useQueueStore.getState().items[0].addedBy).toBe('Ava');
 
