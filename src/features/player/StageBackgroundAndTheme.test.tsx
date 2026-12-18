@@ -172,7 +172,7 @@ describe('SongIntroOverlay, StageBackground & ThemeCustomizerModal', () => {
     await user.click(screen.getByRole('button', { name: 'Nostalgia White Halo' }));
     expect(setOutlineSpy).toHaveBeenCalledWith('nostalgia-halo');
 
-    await user.click(screen.getByRole('button', { name: /Nostalgia \("Popularized By"\)/i }));
+    await user.click(screen.getByRole('button', { name: 'Nostalgia', exact: true }));
     expect(setIntroStyleSpy).toHaveBeenCalledWith('nostalgia');
   });
 

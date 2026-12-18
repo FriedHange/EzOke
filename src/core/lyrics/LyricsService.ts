@@ -54,7 +54,7 @@ function hasWordTiming(doc: LyricsDocument): boolean {
 }
 
 function hasUsableLines(doc: LyricsDocument | null | undefined): doc is LyricsDocument {
-  return Boolean(doc && doc.lines.length > 0);
+  return Boolean(doc && (doc.lines.length > 0 || doc.plainText?.trim()));
 }
 
 export class LyricsService {
