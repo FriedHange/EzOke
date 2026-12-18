@@ -316,7 +316,7 @@ describe('LibraryView', () => {
 
     expect(useQueueStore.getState().items).toHaveLength(1);
 
-    const queueButton = screen.getByRole('button', { name: /add acoustic morning to queue/i });
+    const queueButton = screen.getByRole('button', { name: /play acoustic morning next/i });
     expect(queueButton).toBeEnabled();
     await user.click(queueButton);
     expect(useQueueStore.getState().items).toHaveLength(2);
